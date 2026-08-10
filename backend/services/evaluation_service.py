@@ -171,38 +171,108 @@ def _aggregate_results(evaluations: List[Evaluation], run_id: str) -> Dict[str, 
 
 def get_evaluation_summary(db: Session) -> Dict[str, Any]:
     """Return the latest evaluation run summary."""
+
     runs = get_evaluation_runs(db)
+
     if not runs:
-        return {"runs": [], "latest": None}
+        return {
+            "total_cases": 0,
+            "averages": {
+                "faithfulness": None,
+                "answer_relevancy": None,
+                "contextual_relevancy": None,
+                "contextual_precision": None,
+                "contextual_recall": None,
+                "overall_score": None,
+            },
+            "results": [],
+        }
+
+    # ========================================================
+    # LATEST RUN
+    # ========================================================
 
     latest_run_id = runs[0]
-    latest_evals = get_evaluations_by_run(db, latest_run_id)
-    latest_summary = _aggregate_results(latest_evals, latest_run_id)
 
-    all_runs_summary = []
-    for run_id in runs[:5]:
-        evals = get_evaluations_by_run(db, run_id)
-        summary = _aggregate_results(evals, run_id)
-        if evals:
-            summary["created_at"] = evals[0].created_at.isoformat() if evals[0].created_at else None
-        all_runs_summary.append(summary)
+    latest_evals = get_evaluations_by_run(
+        db,
+        latest_run_id
+    )
 
-    # Individual test case results from latest run
+    latest_summary = _aggregate_results(
+        latest_evals,
+        latest_run_id
+    )
+
+    # ========================================================
+    # INDIVIDUAL TEST CASE RESULTS
+    # ========================================================
+
     test_cases = [
         {
             "test_case_id": e.test_case_id,
+
             "faithfulness": e.faithfulness,
-            "answer_relevancy": e.answer_relevancy,
-            "contextual_relevancy": e.contextual_relevancy,
-            "contextual_precision": e.contextual_precision,
-            "contextual_recall": e.contextual_recall,
-            "overall_score": e.overall_score,
+
+            "answer_relevancy":
+                e.answer_relevancy,
+
+            "contextual_relevancy":
+                e.contextual_relevancy,
+
+            "contextual_precision":
+                e.contextual_precision,
+
+            "contextual_recall":
+                e.contextual_recall,
+
+            "overall_score":
+                e.overall_score,
         }
+
         for e in latest_evals
     ]
 
+    # ========================================================
+    # RETURN FORMAT EXPECTED BY EvaluationSummary
+    # ========================================================
+
     return {
-        "runs": all_runs_summary,
-        "latest": latest_summary,
-        "test_cases": test_cases,
+        "total_cases":
+            len(latest_evals),
+
+        "averages": {
+            "faithfulness":
+                latest_summary.get(
+                    "faithfulness"
+                ),
+
+            "answer_relevancy":
+                latest_summary.get(
+                    "answer_relevancy"
+                ),
+
+            "contextual_relevancy":
+                latest_summary.get(
+                    "contextual_relevancy"
+                ),
+
+            "contextual_precision":
+                latest_summary.get(
+                    "contextual_precision"
+                ),
+
+            "contextual_recall":
+                latest_summary.get(
+                    "contextual_recall"
+                ),
+
+            "overall_score":
+                latest_summary.get(
+                    "overall_score"
+                ),
+        },
+
+        "results":
+            test_cases,
     }

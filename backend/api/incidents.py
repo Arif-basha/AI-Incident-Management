@@ -44,6 +44,16 @@ def create_incident_endpoint(
             current_node=state.get("current_node", ""),
             status=state.get("status", "IN_PROGRESS"),
             conversation_history=state.get("conversation_history", []),
+            diagnostic_questions=state.get("diagnostic_questions"),
+            diagnostic_answers=state.get("diagnostic_answers"),
+            l1_resolution=state.get("l1_resolution"),
+            l2_analysis=state.get("l2_analysis"),
+            l3_analysis=state.get("l3_analysis"),
+            routing_decision=state.get("routing_decision"),
+            human_handoff=state.get("human_handoff", False),
+            human_handoff_reason=state.get("human_handoff_reason"),
+            final_response=state.get("final_response"),
+            resolution_level=state.get("resolution_level"),
         )
     except Exception as exc:
         logger.error("Failed to create incident: %s", exc)
@@ -81,6 +91,16 @@ def resume_incident_endpoint(
             current_node=state.get("current_node", ""),
             status=state.get("status", "IN_PROGRESS"),
             conversation_history=state.get("conversation_history", []),
+            diagnostic_questions=state.get("diagnostic_questions"),
+            diagnostic_answers=state.get("diagnostic_answers"),
+            l1_resolution=state.get("l1_resolution"),
+            l2_analysis=state.get("l2_analysis"),
+            l3_analysis=state.get("l3_analysis"),
+            routing_decision=state.get("routing_decision"),
+            human_handoff=state.get("human_handoff", False),
+            human_handoff_reason=state.get("human_handoff_reason"),
+            final_response=state.get("final_response"),
+            resolution_level=state.get("resolution_level"),
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc))

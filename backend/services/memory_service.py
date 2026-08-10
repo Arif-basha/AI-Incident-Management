@@ -90,15 +90,33 @@ def restore_state_from_db(incident) -> Dict[str, Any]:
 
 
 def apply_user_verification(state: Dict[str, Any], resolved: bool) -> Dict[str, Any]:
-    """Apply a YES/NO verification answer to the appropriate state field."""
-    current_node = state.get("current_node", "")
+    """
+    Apply a YES/NO verification answer to the appropriate state field.
+
+    Determines which level we are verifying by inspecting which resolution
+    steps have been generated and which have already been answered:
+      - If l3_analysis is populated and l3_resolved is None → L3 verification
+      - Elif l2_analysis is populated and l2_resolved is None → L2 verification
+      - Else → L1 verification (user_resolved)
+    """
     updated = dict(state)
-    if current_node == "l1_resolution":
-        updated["user_resolved"] = resolved
-    elif current_node == "l2_resolution":
-        updated["l2_resolved"] = resolved
-    elif current_node == "l3_resolution":
+
+    l3_analysis = state.get("l3_analysis") or {}
+    l2_analysis = state.get("l2_analysis") or {}
+    l3_resolved = state.get("l3_resolved")
+    l2_resolved = state.get("l2_resolved")
+    user_resolved = state.get("user_resolved")
+
+    if l3_analysis and l3_resolved is None:
         updated["l3_resolved"] = resolved
+        logger.debug("apply_user_verification: setting l3_resolved=%s", resolved)
+    elif l2_analysis and l2_resolved is None:
+        updated["l2_resolved"] = resolved
+        logger.debug("apply_user_verification: setting l2_resolved=%s", resolved)
+    else:
+        updated["user_resolved"] = resolved
+        logger.debug("apply_user_verification: setting user_resolved=%s", resolved)
+
     updated["awaiting_user_input"] = False
     updated["user_input_type"] = "none"
     answer_text = "Yes, resolved." if resolved else "No, not resolved."

@@ -1,11 +1,10 @@
 """
 LangGraph node implementations.
-Each node function takes IncidentState and returns a partial state update.
+L1 = basic steps → L2 = specialist (uses diagnostic answers) → L3 = expert
 """
 import json
 import logging
-import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from backend.graph.state import IncidentState
 from backend.graph.prompts import (
@@ -20,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 # ─────────────────────────────────────────────
-# LLM Factory
+# LLM helper
 # ─────────────────────────────────────────────
 def _get_llm(temperature: float = 0.3):
     from backend.config import get_settings
@@ -32,38 +31,28 @@ def _get_llm(temperature: float = 0.3):
             temperature=temperature,
             openai_api_key=settings.openai_api_key,
         )
-    # Fallback: try Ollama for local inference
     try:
         from langchain_community.chat_models import ChatOllama
         return ChatOllama(model="llama3.2", temperature=temperature)
     except Exception:
-        raise RuntimeError(
-            "No LLM configured. Set OPENAI_API_KEY in .env or install Ollama."
-        )
+        raise RuntimeError("No LLM configured. Set OPENAI_API_KEY in .env.")
 
 
 def _call_llm_json(system_prompt: str, user_prompt: str) -> Dict[str, Any]:
-    """Call LLM and parse JSON response."""
     from langchain_core.messages import SystemMessage, HumanMessage
     llm = _get_llm()
-    messages = [
+    response = llm.invoke([
         SystemMessage(content=system_prompt),
         HumanMessage(content=user_prompt),
-    ]
-    response = llm.invoke(messages)
+    ])
     content = response.content.strip()
-
-    # Extract JSON from markdown code blocks if present
     if "```json" in content:
         content = content.split("```json")[1].split("```")[0].strip()
     elif "```" in content:
         content = content.split("```")[1].split("```")[0].strip()
-
     try:
         return json.loads(content)
     except json.JSONDecodeError:
-        logger.warning("LLM returned non-JSON; attempting partial extraction.")
-        # Try to find the JSON object
         start = content.find("{")
         end = content.rfind("}") + 1
         if start >= 0 and end > start:
@@ -71,17 +60,16 @@ def _call_llm_json(system_prompt: str, user_prompt: str) -> Dict[str, Any]:
         raise
 
 
-def _format_diagnostic_qa(
-    questions: List[Dict], answers: List[Dict]
-) -> str:
-    """Format diagnostic Q&A into readable text."""
+# ─────────────────────────────────────────────
+# Formatting helpers (used by incident_service too)
+# ─────────────────────────────────────────────
+def _format_diagnostic_qa(questions: List[Dict], answers: List[Dict]) -> str:
     if not questions:
         return "No diagnostic questions asked yet."
-    lines = []
     answer_map = {a["question_id"]: a["answer"] for a in answers}
+    lines = []
     for q in questions:
-        qid = q.get("question_id", "")
-        ans = answer_map.get(qid, "Not answered yet")
+        ans = answer_map.get(q.get("question_id", "")) or q.get("answer") or "Not answered"
         lines.append(f"Q: {q['question']}\nA: {ans}")
     return "\n\n".join(lines)
 
@@ -90,39 +78,35 @@ def _format_l1_summary(l1: Dict) -> str:
     if not l1:
         return "No L1 resolution attempted."
     steps = "\n".join(f"  - {s}" for s in l1.get("resolution_steps", []))
-    return f"Root cause hypothesis: {l1.get('root_cause_hypothesis', 'N/A')}\nSteps:\n{steps}"
+    return f"Root cause hypothesis: {l1.get('root_cause_hypothesis', 'N/A')}\nSteps tried:\n{steps}"
 
 
 def _format_l2_summary(l2: Dict) -> str:
     if not l2:
         return "No L2 resolution attempted."
     steps = "\n".join(f"  - {s}" for s in l2.get("resolution_steps", []))
-    return f"Root cause: {l2.get('root_cause_analysis', 'N/A')}\nSteps:\n{steps}"
+    return f"Root cause analysis: {l2.get('root_cause_analysis', 'N/A')}\nSteps tried:\n{steps}"
 
 
 def _format_l3_summary(l3: Dict) -> str:
     if not l3:
         return "No L3 resolution attempted."
     actions = "\n".join(f"  - {a}" for a in l3.get("recommended_actions", []))
-    return f"Root cause: {l3.get('root_cause', 'N/A')}\nActions:\n{actions}"
+    return f"Expert root cause: {l3.get('root_cause', 'N/A')}\nActions tried:\n{actions}"
 
 
 # ─────────────────────────────────────────────
-# Node: RAG Retrieval
+# Node: RAG retrieval
 # ─────────────────────────────────────────────
 def rag_node(state: IncidentState) -> Dict[str, Any]:
-    """Retrieve relevant documents from ChromaDB."""
-    logger.info("[RAG] Retrieving documents for: %.60s", state["query"])
+    logger.info("[RAG] Retrieving for: %.60s", state["query"])
     try:
         from backend.rag.retriever import retrieve_documents, format_context
-        docs = retrieve_documents(state["query"], k=5)
-        doc_list = [
-            {"content": d.page_content, "source": d.metadata.get("source", "unknown")}
-            for d in docs
-        ]
+        docs = retrieve_documents(state["query"], k=6)
+        doc_list = [{"content": d.page_content, "source": d.metadata.get("source", ""), "ci_subcat": d.metadata.get("ci_subcat", "")} for d in docs]
         context = format_context(docs)
     except Exception as exc:
-        logger.error("[RAG] Retrieval failed: %s", exc)
+        logger.error("[RAG] Failed: %s", exc)
         doc_list = []
         context = "Knowledge base temporarily unavailable."
 
@@ -130,47 +114,39 @@ def rag_node(state: IncidentState) -> Dict[str, Any]:
         "retrieved_documents": doc_list,
         "context": context,
         "current_node": "rag",
-        "conversation_history": [
-            {"role": "system", "content": f"Retrieved {len(doc_list)} relevant documents."}
-        ],
+        "conversation_history": [{"role": "system", "content": f"Retrieved {len(doc_list)} relevant records."}],
     }
 
 
 # ─────────────────────────────────────────────
-# Node: L1 Resolution
+# Node: L1 Resolution — basic steps
 # ─────────────────────────────────────────────
 def l1_resolution_node(state: IncidentState) -> Dict[str, Any]:
-    """Generate L1 resolution steps using RAG context."""
-    logger.info("[L1] Generating resolution for: %.60s", state["query"])
+    logger.info("[L1] Generating basic resolution")
     try:
         result = _call_llm_json(
             L1_SYSTEM_PROMPT,
-            L1_USER_PROMPT.format(
-                query=state["query"],
-                context=state.get("context", ""),
-            ),
+            L1_USER_PROMPT.format(query=state["query"], context=state.get("context", "")),
         )
     except Exception as exc:
-        logger.error("[L1] LLM call failed: %s", exc)
+        logger.error("[L1] LLM failed: %s", exc)
         result = {
-            "root_cause_hypothesis": "Unable to determine — LLM unavailable",
+            "root_cause_hypothesis": "Unable to determine root cause — LLM unavailable",
             "confidence": 0.0,
-            "known_facts": [],
             "resolution_steps": [
-                "Step 1: Check your internet connection",
-                "Step 2: Restart the affected application",
-                "Step 3: Contact IT support if issue persists",
+                "Step 1: Restart the affected application or device.",
+                "Step 2: Check your internet/network connection.",
+                "Step 3: Log out and log back in.",
+                "Step 4: Clear browser cache if web-based.",
+                "Step 5: Contact IT support if issue persists.",
             ],
-            "verification_steps": ["Confirm the issue is resolved"],
-            "summary": "I found some basic troubleshooting steps. Please try them.",
+            "verification_steps": ["Confirm if the issue is now resolved."],
+            "summary": "Here are some basic steps to try first.",
         }
 
-    # Build formatted response for display
-    steps_text = "\n".join(
-        f"{i+1}. {s}" for i, s in enumerate(result.get("resolution_steps", []))
-    )
-    display_message = (
-        f"**I found relevant troubleshooting information from our knowledge base.**\n\n"
+    steps_text = "\n".join(f"{i+1}. {s}" for i, s in enumerate(result.get("resolution_steps", [])))
+    display = (
+        f"**I've found relevant information from our ITSM knowledge base.**\n\n"
         f"{result.get('summary', '')}\n\n"
         f"**Please try these steps:**\n\n{steps_text}\n\n"
         f"---\n**Did these steps resolve your issue?**"
@@ -182,27 +158,33 @@ def l1_resolution_node(state: IncidentState) -> Dict[str, Any]:
         "awaiting_user_input": True,
         "user_input_type": "verification",
         "user_resolved": None,
-        "conversation_history": [
-            {"role": "assistant", "content": display_message}
-        ],
+        "conversation_history": [{"role": "assistant", "content": display}],
     }
 
 
 # ─────────────────────────────────────────────
-# Node: Diagnostics
+# Node: Diagnostics — one question at a time
 # ─────────────────────────────────────────────
 def diagnostics_node(state: IncidentState) -> Dict[str, Any]:
-    """Generate the next targeted diagnostic question."""
-    logger.info("[DIAGNOSTICS] Round %d", state.get("diagnostic_round", 0) + 1)
+    import uuid as _uuid
+    diagnostic_round = state.get("diagnostic_round", 0) + 1
+    logger.info("[DIAGNOSTICS] Round %d", diagnostic_round)
 
-    asked = state.get("asked_questions", [])
     prev_questions = state.get("diagnostic_questions", [])
     prev_answers = state.get("diagnostic_answers", [])
-    diagnostic_round = state.get("diagnostic_round", 0) + 1
+    asked = state.get("asked_questions", [])
 
+    # Build list of already-asked question texts for deduplication
+    asked_texts = {q.get("question", "").lower().strip() for q in prev_questions}
     previous_qa = _format_diagnostic_qa(prev_questions, prev_answers)
-    missing_info = state.get("missing_information", [])
-    missing_str = "\n".join(f"- {m}" for m in missing_info) if missing_info else "Unknown"
+
+    fallback_questions = [
+        "Can you describe exactly what error message or behaviour you are seeing?",
+        "Does the issue occur on all devices or just one specific device?",
+        "When did this issue first start? Was there a recent update or change?",
+        "Can you access other services or websites when this issue occurs?",
+        "Have you tried restarting the affected device or service?",
+    ]
 
     try:
         result = _call_llm_json(
@@ -211,33 +193,40 @@ def diagnostics_node(state: IncidentState) -> Dict[str, Any]:
                 query=state["query"],
                 l1_summary=_format_l1_summary(state.get("l1_resolution", {})),
                 previous_qa=previous_qa,
-                missing_info=missing_str,
             ),
         )
+        q_id = result.get("question_id", f"diag_{diagnostic_round}_{_uuid.uuid4().hex[:6]}")
+        question_text = result.get("question", "Can you provide more details?")
     except Exception as exc:
         logger.error("[DIAGNOSTICS] LLM failed: %s", exc)
-        result = {
-            "question_id": f"diag_{diagnostic_round}",
-            "question": "Can you describe what error message or behavior you observe?",
-            "why_asking": "Fallback question",
-        }
+        # Pick an unused fallback question
+        question_text = next(
+            (q for q in fallback_questions if q.lower() not in asked_texts),
+            f"Please provide additional detail about the issue (round {diagnostic_round}).",
+        )
+        q_id = f"diag_{diagnostic_round}_{_uuid.uuid4().hex[:6]}"
 
-    q_id = result.get("question_id", f"diag_{diagnostic_round}")
-    question_text = result.get("question", "Can you provide more details?")
+    # Force unique question_id if LLM returned a duplicate ID
+    if q_id in asked:
+        q_id = f"{q_id}_{diagnostic_round}"
 
-    # Build the updated questions list (avoid duplicates)
+    # If LLM returned a duplicate question text, pick an unused fallback
+    if question_text.lower().strip() in asked_texts:
+        question_text = next(
+            (q for q in fallback_questions if q.lower() not in asked_texts),
+            f"Can you share any other relevant details about the issue? (round {diagnostic_round})",
+        )
+
+    # Build updated questions list
     updated_questions = list(prev_questions)
-    if q_id not in asked:
-        updated_questions.append({
-            "question_id": q_id,
-            "question": question_text,
-            "answer": None,
-        })
+    updated_questions.append({"question_id": q_id, "question": question_text, "answer": None})
 
-    display_message = (
-        f"**Thank you for trying those steps. Let me ask some targeted questions to better diagnose the issue.**\n\n"
-        f"**Question {diagnostic_round}:** {question_text}"
+    intro = (
+        "**I need to ask you a few questions to better diagnose the issue.**"
+        if diagnostic_round == 1
+        else "**Based on your answer, I have one more question.**"
     )
+    display = f"{intro}\n\n**Question {diagnostic_round}:** {question_text}"
 
     return {
         "diagnostic_questions": updated_questions,
@@ -247,21 +236,15 @@ def diagnostics_node(state: IncidentState) -> Dict[str, Any]:
         "current_node": "diagnostics",
         "awaiting_user_input": True,
         "user_input_type": "diagnostic",
-        "conversation_history": [
-            {"role": "assistant", "content": display_message}
-        ],
+        "conversation_history": [{"role": "assistant", "content": display}],
     }
 
 
 # ─────────────────────────────────────────────
-# Node: Routing Decision
+# Node: Routing decision
 # ─────────────────────────────────────────────
 def routing_decision_node(state: IncidentState) -> Dict[str, Any]:
-    """Decide whether to go to L2, ask more questions, or escalate."""
-    logger.info("[ROUTING] Making routing decision")
-
-    prev_questions = state.get("diagnostic_questions", [])
-    prev_answers = state.get("diagnostic_answers", [])
+    logger.info("[ROUTING] Deciding next step")
     current_round = state.get("diagnostic_round", 0)
     max_rounds = state.get("max_diagnostic_rounds", 3)
 
@@ -271,19 +254,17 @@ def routing_decision_node(state: IncidentState) -> Dict[str, Any]:
             ROUTING_USER_PROMPT.format(
                 query=state["query"],
                 l1_summary=_format_l1_summary(state.get("l1_resolution", {})),
-                diagnostic_qa=_format_diagnostic_qa(prev_questions, prev_answers),
+                diagnostic_qa=_format_diagnostic_qa(
+                    state.get("diagnostic_questions", []),
+                    state.get("diagnostic_answers", []),
+                ),
                 current_round=current_round,
                 max_rounds=max_rounds,
             ),
         )
     except Exception as exc:
         logger.error("[ROUTING] LLM failed: %s", exc)
-        result = {
-            "routing_decision": "L2",
-            "confidence": 0.5,
-            "reason": "Proceeding to L2 due to routing error",
-            "missing_information": [],
-        }
+        result = {"routing_decision": "L2", "confidence": 0.5, "reason": "Routing error — defaulting to L2", "missing_information": []}
 
     return {
         "routing_decision": result.get("routing_decision", "L2"),
@@ -297,14 +278,15 @@ def routing_decision_node(state: IncidentState) -> Dict[str, Any]:
 
 
 # ─────────────────────────────────────────────
-# Node: L2 Resolution
+# Node: L2 Resolution — IT Support Specialist
 # ─────────────────────────────────────────────
 def l2_resolution_node(state: IncidentState) -> Dict[str, Any]:
-    """Generate advanced L2 resolution steps."""
-    logger.info("[L2] Generating L2 resolution")
+    logger.info("[L2] Generating specialist resolution")
 
-    prev_questions = state.get("diagnostic_questions", [])
-    prev_answers = state.get("diagnostic_answers", [])
+    diagnostic_qa = _format_diagnostic_qa(
+        state.get("diagnostic_questions", []),
+        state.get("diagnostic_answers", []),
+    )
 
     try:
         result = _call_llm_json(
@@ -313,33 +295,30 @@ def l2_resolution_node(state: IncidentState) -> Dict[str, Any]:
                 query=state["query"],
                 context=state.get("context", ""),
                 l1_summary=_format_l1_summary(state.get("l1_resolution", {})),
-                diagnostic_qa=_format_diagnostic_qa(prev_questions, prev_answers),
+                diagnostic_qa=diagnostic_qa,
                 routing_reason=state.get("routing_reason", ""),
             ),
         )
     except Exception as exc:
         logger.error("[L2] LLM failed: %s", exc)
         result = {
-            "root_cause_analysis": "Unable to determine — LLM unavailable",
+            "root_cause_analysis": "Unable to generate L2 analysis — LLM unavailable",
             "confidence": 0.0,
-            "known_facts": [],
-            "remaining_unknowns": [],
             "resolution_steps": [
-                "Step 1: Collect detailed system logs",
-                "Step 2: Contact your network administrator",
-                "Step 3: Check firewall and proxy settings",
+                "Step 1: Collect detailed system and application logs.",
+                "Step 2: Check event viewer / syslog for related errors.",
+                "Step 3: Verify service dependencies and configurations.",
+                "Step 4: Contact your system administrator.",
             ],
-            "verification_steps": ["Verify connectivity is restored"],
-            "summary": "I have escalated to advanced troubleshooting.",
+            "verification_steps": ["Confirm if the issue is now resolved."],
+            "summary": "Based on your answers, I have prepared more advanced troubleshooting steps.",
         }
 
-    steps_text = "\n".join(
-        f"{i+1}. {s}" for i, s in enumerate(result.get("resolution_steps", []))
-    )
-    display_message = (
-        f"**Based on your diagnostic answers, I've escalated to advanced L2 troubleshooting.**\n\n"
+    steps_text = "\n".join(f"{i+1}. {s}" for i, s in enumerate(result.get("resolution_steps", [])))
+    display = (
+        f"**Based on the information you provided, I am escalating to Level 2 specialist support.**\n\n"
         f"{result.get('summary', '')}\n\n"
-        f"**Advanced resolution steps:**\n\n{steps_text}\n\n"
+        f"**Specialist resolution steps:**\n\n{steps_text}\n\n"
         f"---\n**Did these steps resolve your issue?**"
     )
 
@@ -349,21 +328,20 @@ def l2_resolution_node(state: IncidentState) -> Dict[str, Any]:
         "current_node": "l2_resolution",
         "awaiting_user_input": True,
         "user_input_type": "verification",
-        "conversation_history": [
-            {"role": "assistant", "content": display_message}
-        ],
+        "conversation_history": [{"role": "assistant", "content": display}],
     }
 
 
 # ─────────────────────────────────────────────
-# Node: L3 Resolution
+# Node: L3 Resolution — IT Expert
 # ─────────────────────────────────────────────
 def l3_resolution_node(state: IncidentState) -> Dict[str, Any]:
-    """Generate expert L3 advanced resolution steps."""
-    logger.info("[L3] Generating L3 resolution")
+    logger.info("[L3] Generating expert resolution")
 
-    prev_questions = state.get("diagnostic_questions", [])
-    prev_answers = state.get("diagnostic_answers", [])
+    diagnostic_qa = _format_diagnostic_qa(
+        state.get("diagnostic_questions", []),
+        state.get("diagnostic_answers", []),
+    )
 
     try:
         result = _call_llm_json(
@@ -372,38 +350,33 @@ def l3_resolution_node(state: IncidentState) -> Dict[str, Any]:
                 query=state["query"],
                 context=state.get("context", ""),
                 l1_summary=_format_l1_summary(state.get("l1_resolution", {})),
-                diagnostic_qa=_format_diagnostic_qa(prev_questions, prev_answers),
+                diagnostic_qa=diagnostic_qa,
                 l2_summary=_format_l2_summary(state.get("l2_analysis", {})),
             ),
         )
     except Exception as exc:
         logger.error("[L3] LLM failed: %s", exc)
         result = {
-            "root_cause": "Complex system issue requiring expert intervention",
+            "root_cause": "Complex issue requiring expert investigation",
             "confidence": 0.3,
-            "known_facts": [],
-            "remaining_unknowns": ["Root cause not fully identified"],
-            "advanced_diagnostics": ["Capture full system logs"],
+            "advanced_diagnostics": ["Collect full diagnostic bundle"],
             "recommended_actions": [
-                "Action 1: Collect comprehensive diagnostic bundle",
-                "Action 2: Contact vendor support",
-                "Action 3: Schedule maintenance window for deeper investigation",
+                "Action 1: Engage vendor or specialist team.",
+                "Action 2: Schedule a maintenance window for deep investigation.",
+                "Action 3: Implement a temporary workaround if available.",
             ],
-            "verification_steps": ["Confirm with specialist"],
-            "resolved": False,
+            "verification_steps": ["Confirm with specialist after actions."],
             "human_handoff_required": False,
             "human_handoff_reason": "",
-            "summary": "I've applied our most advanced troubleshooting steps.",
+            "summary": "I have applied our most advanced expert troubleshooting steps.",
         }
 
-    actions_text = "\n".join(
-        f"{i+1}. {a}" for i, a in enumerate(result.get("recommended_actions", []))
-    )
-    display_message = (
-        f"**I've escalated to our highest level of troubleshooting (L3 Expert Analysis).**\n\n"
+    actions_text = "\n".join(f"{i+1}. {a}" for i, a in enumerate(result.get("recommended_actions", [])))
+    display = (
+        f"**I am now escalating to Level 3 Expert Analysis — our highest level of support.**\n\n"
         f"{result.get('summary', '')}\n\n"
         f"**Expert recommended actions:**\n\n{actions_text}\n\n"
-        f"---\n**Did these advanced steps resolve your issue?**"
+        f"---\n**Did these expert steps resolve your issue?**"
     )
 
     return {
@@ -412,9 +385,7 @@ def l3_resolution_node(state: IncidentState) -> Dict[str, Any]:
         "current_node": "l3_resolution",
         "awaiting_user_input": True,
         "user_input_type": "verification",
-        "conversation_history": [
-            {"role": "assistant", "content": display_message}
-        ],
+        "conversation_history": [{"role": "assistant", "content": display}],
     }
 
 
@@ -422,83 +393,98 @@ def l3_resolution_node(state: IncidentState) -> Dict[str, Any]:
 # Node: Human Handoff
 # ─────────────────────────────────────────────
 def human_handoff_node(state: IncidentState) -> Dict[str, Any]:
-    """Create a human handoff record and mark the incident as escalated."""
-    logger.info("[HUMAN HANDOFF] Creating escalation for incident: %s", state.get("incident_id"))
+    logger.info("[HUMAN HANDOFF] Escalating incident: %s", state.get("incident_id"))
 
     l3 = state.get("l3_analysis", {})
-    handoff_reason = (
+    reason = (
         l3.get("human_handoff_reason", "")
         or state.get("routing_reason", "")
-        or "Issue could not be resolved by AI at L1, L2, or L3 levels."
+        or "Issue could not be resolved at L1, L2, or L3. Requires human specialist intervention."
     )
-
     ai_confidence = float(l3.get("confidence", state.get("routing_confidence", 0.2)))
 
-    display_message = (
+    # Build a readable summary of everything that happened
+    diagnostic_qa = _format_diagnostic_qa(
+        state.get("diagnostic_questions", []),
+        state.get("diagnostic_answers", []),
+    )
+
+    summary_parts = [
+        f"**INCIDENT ESCALATED TO HUMAN SUPPORT**\n",
+        f"**Issue:** {state.get('query', '')}",
+        f"\n**L1 Steps Tried:**\n{_format_l1_summary(state.get('l1_resolution', {}))}",
+    ]
+    if diagnostic_qa and diagnostic_qa != "No diagnostic questions asked yet.":
+        summary_parts.append(f"\n**Diagnostic Information Collected:**\n{diagnostic_qa}")
+    if state.get("l2_analysis"):
+        summary_parts.append(f"\n**L2 Steps Tried:**\n{_format_l2_summary(state.get('l2_analysis', {}))}")
+    if state.get("l3_analysis"):
+        summary_parts.append(f"\n**L3 Steps Tried:**\n{_format_l3_summary(state.get('l3_analysis', {}))}")
+    summary_parts.append(f"\n**Escalation Reason:** {reason}")
+
+    full_summary = "\n".join(summary_parts)
+
+    display = (
         f"**I was unable to resolve this issue through automated troubleshooting.**\n\n"
-        f"I have escalated this incident to our human support team. A support agent will be assigned shortly.\n\n"
-        f"**Escalation Reason:** {handoff_reason}\n\n"
-        f"Your incident has been saved and assigned ID: `{state.get('incident_id', 'N/A')}`\n\n"
-        f"Our support team will review all the troubleshooting steps that have been attempted and contact you."
+        f"This incident has been escalated to our human support team. "
+        f"A specialist will review the full history and contact you shortly.\n\n"
+        f"**Incident ID:** `{state.get('incident_id', 'N/A')}`\n\n"
+        f"The support team has been provided with:\n"
+        f"- Your original issue description\n"
+        f"- All L1, L2, and L3 troubleshooting steps that were tried\n"
+        f"- All diagnostic information you provided\n"
+        f"- The reason for escalation\n\n"
+        f"**Escalation reason:** {reason}"
     )
 
     return {
         "human_handoff": True,
-        "human_handoff_reason": handoff_reason,
+        "human_handoff_reason": reason,
         "status": "ESCALATED",
         "resolution_level": "HUMAN_HANDOFF",
         "current_node": "human_handoff",
         "awaiting_user_input": False,
         "user_input_type": "none",
-        "final_response": display_message,
-        "conversation_history": [
-            {"role": "assistant", "content": display_message}
-        ],
+        "final_response": display,
+        "conversation_history": [{"role": "assistant", "content": display}],
     }
 
 
 # ─────────────────────────────────────────────
-# Node: Generate Final Response
+# Node: Final response (resolved)
 # ─────────────────────────────────────────────
 def generate_final_response_node(state: IncidentState) -> Dict[str, Any]:
-    """Generate the final success response and determine resolution level."""
-    logger.info("[FINAL] Generating final response")
+    logger.info("[FINAL] Generating success response")
 
-    # Determine resolution level
     if state.get("l3_resolved"):
-        resolution_level = "L3"
-        message = "**Excellent! I'm glad the L3 advanced troubleshooting resolved your issue!**"
+        level, msg = "L3", "**Excellent! The Level 3 expert steps resolved your issue!**"
     elif state.get("l2_resolved"):
-        resolution_level = "L2"
-        message = "**Great news! The L2 advanced troubleshooting steps resolved your issue!**"
+        level, msg = "L2", "**Great! The Level 2 specialist steps resolved your issue!**"
     else:
-        resolution_level = "L1"
-        message = "**Great! I'm glad the initial troubleshooting steps resolved your issue!**"
+        level, msg = "L1", "**Great! The basic troubleshooting steps resolved your issue!**"
 
-    final_response = (
-        f"{message}\n\n"
-        f"Your incident has been marked as **RESOLVED** (resolved at {resolution_level}).\n\n"
+    final = (
+        f"{msg}\n\n"
+        f"Your incident has been marked as **RESOLVED** (resolved at {level} support).\n\n"
+        f"Incident ID: `{state.get('incident_id', 'N/A')}`\n\n"
         f"If you encounter this issue again, you can refer back to this incident for the solution."
     )
 
     return {
-        "final_response": final_response,
+        "final_response": final,
         "status": "RESOLVED",
-        "resolution_level": resolution_level,
+        "resolution_level": level,
         "current_node": "final_response",
         "awaiting_user_input": False,
         "user_input_type": "none",
-        "conversation_history": [
-            {"role": "assistant", "content": final_response}
-        ],
+        "conversation_history": [{"role": "assistant", "content": final}],
     }
 
 
 # ─────────────────────────────────────────────
-# Node: Persist Incident
+# Node: Persist incident to DB
 # ─────────────────────────────────────────────
 def persist_incident_node(state: IncidentState) -> Dict[str, Any]:
-    """Save/update the incident to the database."""
     logger.info("[PERSIST] Saving incident: %s", state.get("incident_id"))
     try:
         from backend.database.connection import SessionLocal
@@ -512,8 +498,7 @@ def persist_incident_node(state: IncidentState) -> Dict[str, Any]:
             incident = get_incident_by_id(db, state["incident_id"])
             if incident:
                 update_incident(
-                    db,
-                    state["incident_id"],
+                    db, state["incident_id"],
                     retrieved_documents=state.get("retrieved_documents", []),
                     l1_resolution=state.get("l1_resolution", {}),
                     diagnostic_questions=state.get("diagnostic_questions", []),
@@ -533,30 +518,24 @@ def persist_incident_node(state: IncidentState) -> Dict[str, Any]:
                     status=state.get("status", "IN_PROGRESS"),
                     resolution_level=state.get("resolution_level", ""),
                 )
-
-                # Create human handoff record if needed
                 if state.get("human_handoff") and not incident.handoff:
-                    l1 = state.get("l1_resolution", {})
-                    l2 = state.get("l2_analysis", {})
-                    l3 = state.get("l3_analysis", {})
                     handoff = HumanHandoff(
                         incident_id=incident.id,
                         user_id=incident.user_id,
-                        issue_summary=state["query"],
+                        issue_summary=state.get("query", ""),
                         escalation_reason=state.get("human_handoff_reason", ""),
                         ai_confidence=state.get("routing_confidence", 0.2),
-                        l1_summary=_format_l1_summary(l1),
+                        l1_summary=_format_l1_summary(state.get("l1_resolution", {})),
                         diagnostics_summary=_format_diagnostic_qa(
                             state.get("diagnostic_questions", []),
                             state.get("diagnostic_answers", []),
                         ),
-                        l2_summary=_format_l2_summary(l2),
-                        l3_summary=_format_l3_summary(l3),
+                        l2_summary=_format_l2_summary(state.get("l2_analysis", {})),
+                        l3_summary=_format_l3_summary(state.get("l3_analysis", {})),
                     )
                     create_handoff(db, handoff)
         finally:
             db.close()
     except Exception as exc:
-        logger.error("[PERSIST] Failed to save incident: %s", exc)
-
+        logger.error("[PERSIST] Failed: %s", exc)
     return {"current_node": "persisted"}

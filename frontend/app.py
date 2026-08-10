@@ -157,8 +157,8 @@ def main() -> None:
 
 def _import_page(name: str):
     import importlib
-    return importlib.import_module(f"frontend.pages.{name}")
+    return importlib.import_module(f"frontend._pages.{name}")
 
 
-if __name__ == "__main__":
-    main()
+# Streamlit runs the entire script on every interaction; call main() unconditionally
+main()

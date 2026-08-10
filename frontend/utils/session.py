@@ -40,6 +40,8 @@ def get_active_thread() -> Optional[str]:
 
 
 def clear_active_incident() -> None:
-    st.session_state.pop("active_incident_id", None)
-    st.session_state.pop("active_thread_id", None)
-    st.session_state.pop("workflow_state", None)
+    for key in [
+        "active_incident_id", "active_thread_id",
+        "workflow_state", "workflow_thread_id", "workflow_incident_id",
+    ]:
+        st.session_state.pop(key, None)

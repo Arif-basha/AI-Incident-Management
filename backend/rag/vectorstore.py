@@ -1,6 +1,7 @@
 """
 Vector store: manages the ChromaDB instance.
 Persists to disk; does NOT rebuild on every startup.
+Uses langchain_chroma (the current non-deprecated package).
 """
 import logging
 import os
@@ -16,12 +17,15 @@ logger = logging.getLogger(__name__)
 
 
 def _chroma_path_has_data(chroma_path: str) -> bool:
-    """Return True if the Chroma directory contains at least one collection."""
+    """Return True if the Chroma directory contains a non-empty sqlite3 file."""
     p = Path(chroma_path)
     if not p.exists():
         return False
-    # ChromaDB persists a sqlite3 file
-    return any(p.rglob("*.sqlite3")) or any(p.rglob("chroma.sqlite3"))
+    sqlite_files = list(p.rglob("chroma.sqlite3")) + list(p.rglob("*.sqlite3"))
+    for f in sqlite_files:
+        if f.stat().st_size > 8192:   # >8KB means it has actual data
+            return True
+    return False
 
 
 def get_or_create_vectorstore(force_rebuild: bool = False):
@@ -36,8 +40,7 @@ def get_or_create_vectorstore(force_rebuild: bool = False):
     embeddings = get_embeddings()
 
     try:
-        import chromadb
-        from langchain_community.vectorstores import Chroma
+        from langchain_chroma import Chroma
 
         if not force_rebuild and _chroma_path_has_data(chroma_path):
             logger.info("Loading existing ChromaDB from: %s", chroma_path)
@@ -49,7 +52,10 @@ def get_or_create_vectorstore(force_rebuild: bool = False):
             try:
                 count = vectorstore._collection.count()
             except Exception:
-                count = len(vectorstore.get()["ids"]) if vectorstore.get() else 0
+                try:
+                    count = len(vectorstore.get()["ids"])
+                except Exception:
+                    count = 0
             logger.info("ChromaDB loaded with %d documents", count)
             if count > 0:
                 return vectorstore
@@ -60,20 +66,42 @@ def get_or_create_vectorstore(force_rebuild: bool = False):
         from langchain_text_splitters import RecursiveCharacterTextSplitter
 
         raw_docs = load_documents(settings.knowledge_base_path)
+        if not raw_docs:
+            logger.warning("No documents loaded — ChromaDB will be empty.")
+            # Return empty store so the rest of the system still works
+            return Chroma(
+                collection_name=collection_name,
+                embedding_function=embeddings,
+                persist_directory=chroma_path,
+            )
+
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=800,
             chunk_overlap=100,
             separators=["\n\n", "\n", ". ", " ", ""],
         )
         chunks = splitter.split_documents(raw_docs)
-        logger.info("Split into %d chunks", len(chunks))
+        logger.info("Split into %d chunks; indexing into ChromaDB...", len(chunks))
 
-        vectorstore = Chroma.from_documents(
-            documents=chunks,
-            embedding=embeddings,
-            collection_name=collection_name,
-            persist_directory=chroma_path,
-        )
+        # Index in batches to avoid memory issues with large corpora
+        BATCH_SIZE = 5000
+        vectorstore = None
+        for i in range(0, len(chunks), BATCH_SIZE):
+            batch = chunks[i : i + BATCH_SIZE]
+            if vectorstore is None:
+                vectorstore = Chroma.from_documents(
+                    documents=batch,
+                    embedding=embeddings,
+                    collection_name=collection_name,
+                    persist_directory=chroma_path,
+                )
+            else:
+                vectorstore.add_documents(batch)
+            logger.info("Indexed batch %d/%d (%d docs so far)",
+                        i // BATCH_SIZE + 1,
+                        (len(chunks) + BATCH_SIZE - 1) // BATCH_SIZE,
+                        min(i + BATCH_SIZE, len(chunks)))
+
         logger.info("ChromaDB built and persisted with %d chunks", len(chunks))
         return vectorstore
 

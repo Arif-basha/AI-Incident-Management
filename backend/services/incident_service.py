@@ -52,22 +52,47 @@ def create_new_incident(
 
     workflow = _get_workflow()
     # Run until first interrupt (after l1_resolution sets awaiting_user_input=True)
-    final_state = None
+    accumulated_state = dict(initial_state)
     try:
         for event in workflow.stream(initial_state, config=config):
             node_name = list(event.keys())[0] if event else None
             if node_name:
-                final_state = event[node_name]
+                node_state = event[node_name]
+                for k, v in node_state.items():
+                    if k == "conversation_history":
+                        existing = accumulated_state.get("conversation_history", [])
+                        incoming = v if isinstance(v, list) else []
+                        existing_contents = {
+                            (m.get("role"), m.get("content")) for m in existing
+                        }
+                        new_msgs = [
+                            m for m in incoming
+                            if (m.get("role"), m.get("content")) not in existing_contents
+                        ]
+                        accumulated_state["conversation_history"] = existing + new_msgs
+                    else:
+                        accumulated_state[k] = v
                 logger.debug("Workflow node completed: %s", node_name)
     except Exception as exc:
         logger.error("Workflow stream error: %s", exc)
 
-    # Get the full current state from checkpointer
+    # Get the full current state from checkpointer (authoritative)
     try:
         current_state = workflow.get_state(config)
-        state_values = current_state.values if current_state else initial_state
+        if current_state and current_state.values:
+            # Merge checkpointer state but preserve our accumulated conversation_history
+            # if it's longer (checkpointer may have accumulated via operator.add)
+            cs = dict(current_state.values)
+            if len(cs.get("conversation_history", [])) >= len(
+                accumulated_state.get("conversation_history", [])
+            ):
+                state_values = cs
+            else:
+                state_values = accumulated_state
+        else:
+            state_values = accumulated_state
     except Exception:
-        state_values = final_state or initial_state
+        state_values = accumulated_state
 
     # Persist updated state to DB
     _persist_state_to_db(db, incident_id, state_values)
@@ -84,6 +109,17 @@ def resume_incident(
 ) -> Dict[str, Any]:
     """
     Resume an in-progress incident with user input.
+
+    Strategy:
+    1. Restore authoritative state from DB (cross-restart safe).
+    2. Apply user input (verification answer or diagnostic answer).
+    3. Push the updated state back into the MemorySaver checkpointer via
+       update_state().  This tells the graph "the user answered; continue
+       from the next node".
+    4. Call workflow.stream(None, config) — None means "use the checkpoint",
+       NOT restart from the beginning.
+    5. Accumulate conversation_history manually (operator.add semantics).
+    6. Persist final state to DB.
     """
     incident = repository.get_incident_by_thread(db, thread_id)
     if not incident:
@@ -93,42 +129,86 @@ def resume_incident(
     if incident.status != "IN_PROGRESS":
         return restore_state_from_db(incident)
 
-    # Restore state from DB
-    state = restore_state_from_db(incident)
     config = {"configurable": {"thread_id": thread_id}}
     workflow = _get_workflow()
 
-    # Apply user input to state
+    # ── Step 1: Get the current checkpointed state (if it exists) ────────────
+    # If the backend restarted the MemorySaver is empty — we restore from DB.
+    try:
+        cp = workflow.get_state(config)
+        if cp and cp.values:
+            state = dict(cp.values)
+            logger.debug("Restored state from MemorySaver checkpoint")
+        else:
+            state = restore_state_from_db(incident)
+            logger.debug("Restored state from DB (MemorySaver empty)")
+    except Exception:
+        state = restore_state_from_db(incident)
+        logger.debug("Restored state from DB (MemorySaver error)")
+
+    # ── Step 2: Apply user input ──────────────────────────────────────────────
     if input_type in ("verification_yes", "verification_no"):
         resolved = input_type == "verification_yes"
         state = apply_user_verification(state, resolved)
     elif input_type == "diagnostic":
         state = apply_diagnostic_answer(state, user_input)
 
-    # Re-inject state into checkpointer by updating it
-    try:
-        workflow.update_state(config, state)
-    except Exception as exc:
-        logger.warning("Could not update checkpointer state: %s. Re-running from restored state.", exc)
+    # ── Step 3: Push updated state into checkpointer ─────────────────────────
+    # update_state() with as_node=the-last-completed-node makes the graph
+    # continue from the routing edge that was previously pending.
+    last_node = state.get("current_node", "l1_resolution")
+    # Map persisted/display node names back to real graph node names
+    node_map = {
+        "l1_resolution": "l1_resolution",
+        "diagnostics": "diagnostics",
+        "routing_decision": "routing_decision",
+        "l2_resolution": "l2_resolution",
+        "l3_resolution": "l3_resolution",
+        "persisted": "persist_incident",
+    }
+    graph_node = node_map.get(last_node, "l1_resolution")
 
-    # Stream next steps
     try:
-        for event in workflow.stream(state, config=config):
+        workflow.update_state(config, state, as_node=graph_node)
+        logger.debug("update_state as_node=%s OK", graph_node)
+    except Exception as exc:
+        logger.warning("update_state failed: %s — trying without as_node", exc)
+        try:
+            workflow.update_state(config, state)
+        except Exception as exc2:
+            logger.error("update_state (no as_node) also failed: %s", exc2)
+
+    # ── Step 4: Stream from checkpoint (None = continue, not restart) ────────
+    try:
+        for event in workflow.stream(None, config=config):
             node_name = list(event.keys())[0] if event else None
-            if node_name:
+            if node_name and node_name != "__end__":
                 node_state = event[node_name]
-                # Merge into state
-                state = {**state, **node_state}
+                # Merge — handle conversation_history accumulation manually
+                for k, v in node_state.items():
+                    if k == "conversation_history":
+                        existing = state.get("conversation_history", [])
+                        incoming = v if isinstance(v, list) else []
+                        existing_set = {
+                            (m.get("role"), m.get("content")) for m in existing
+                        }
+                        new_msgs = [
+                            m for m in incoming
+                            if (m.get("role"), m.get("content")) not in existing_set
+                        ]
+                        state["conversation_history"] = existing + new_msgs
+                    else:
+                        state[k] = v
                 logger.debug("Resume: node completed: %s", node_name)
-                # Stop when awaiting user input again or workflow ends
-                if state.get("awaiting_user_input"):
-                    break
-                if state.get("status") in ("RESOLVED", "ESCALATED"):
-                    break
+            # Stop conditions
+            if state.get("awaiting_user_input"):
+                break
+            if state.get("status") in ("RESOLVED", "ESCALATED"):
+                break
     except Exception as exc:
-        logger.error("Workflow resume error: %s", exc)
+        logger.error("Workflow resume stream error: %s", exc, exc_info=True)
 
-    # Persist updated state
+    # ── Step 5: Persist to DB ─────────────────────────────────────────────────
     _persist_state_to_db(db, incident.incident_id, state)
     return state
 

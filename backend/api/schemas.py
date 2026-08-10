@@ -133,6 +133,17 @@ class WorkflowResponse(BaseModel):
     current_node: str
     status: str
     conversation_history: List[Dict[str, str]]
+    # Extra state fields needed by the frontend to render the correct UI
+    diagnostic_questions: Optional[List] = None
+    diagnostic_answers: Optional[List] = None
+    l1_resolution: Optional[Dict] = None
+    l2_analysis: Optional[Dict] = None
+    l3_analysis: Optional[Dict] = None
+    routing_decision: Optional[str] = None
+    human_handoff: bool = False
+    human_handoff_reason: Optional[str] = None
+    final_response: Optional[str] = None
+    resolution_level: Optional[str] = None
 
 
 # ─────────────────────────────────────────────
