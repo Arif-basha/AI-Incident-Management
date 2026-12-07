@@ -1,10 +1,11 @@
-"""
+﻿"""
 Frontend API client: all calls to the FastAPI backend.
 """
 import logging
 from typing import Any, Dict, List, Optional
 
 import requests
+from requests.exceptions import ReadTimeout
 
 logger = logging.getLogger(__name__)
 
@@ -202,8 +203,19 @@ def admin_run_evaluation(token: str) -> Dict:
 
 
 def system_health(token: str) -> Dict:
-    resp = requests.get(f"{BACKEND_URL}/system/health", headers=_headers(token), timeout=10)
-    return resp.json() if resp.status_code == 200 else {"backend": "error"}
+    try:
+        resp = requests.get(
+            f"{BACKEND_URL}/system/health",
+            headers=_headers(token),
+            timeout=30,
+        )
+        return resp.json() if resp.status_code == 200 else {"backend": "error"}
+    except ReadTimeout:
+        logger.warning("system_health request timed out")
+        return {"backend": "timeout"}
+    except Exception as exc:
+        logger.warning("system_health request failed: %s", exc)
+        return {"backend": "error"}
 
 
 def check_backend() -> bool:
@@ -212,3 +224,45 @@ def check_backend() -> bool:
         return resp.status_code == 200
     except Exception:
         return False
+
+
+# ── MCP endpoints ─────────────────────────────────────────────
+def mcp_list_tools(token: str) -> Dict:
+    """Return the MCP tool list from /mcp/tools/list."""
+    try:
+        resp = requests.get(f"{BACKEND_URL}/mcp/tools/list", headers=_headers(token), timeout=10)
+        return resp.json() if resp.status_code == 200 else {"tools": [], "count": 0, "error": resp.status_code}
+    except Exception as exc:
+        logger.error("mcp_list_tools failed: %s", exc)
+        return {"tools": [], "count": 0, "error": str(exc)}
+
+
+def mcp_health(token: str) -> Dict:
+    """Return MCP server health from /mcp/health."""
+    try:
+        resp = requests.get(f"{BACKEND_URL}/mcp/health", headers=_headers(token), timeout=10)
+        return resp.json() if resp.status_code == 200 else {"status": "error", "code": resp.status_code}
+    except Exception as exc:
+        logger.error("mcp_health failed: %s", exc)
+        return {"status": "unreachable", "error": str(exc)}
+
+
+# ── A2A endpoints ─────────────────────────────────────────────
+def a2a_list_agents(token: str) -> Dict:
+    """Return the A2A agent registry from /agents."""
+    try:
+        resp = requests.get(f"{BACKEND_URL}/agents", headers=_headers(token), timeout=10)
+        return resp.json() if resp.status_code == 200 else {"agents": [], "count": 0, "error": resp.status_code}
+    except Exception as exc:
+        logger.error("a2a_list_agents failed: %s", exc)
+        return {"agents": [], "count": 0, "error": str(exc)}
+
+
+def a2a_get_agent(token: str, agent_id: str) -> Dict:
+    """Return a single A2A AgentCard from /agents/{agent_id}."""
+    try:
+        resp = requests.get(f"{BACKEND_URL}/agents/{agent_id}", headers=_headers(token), timeout=10)
+        return resp.json() if resp.status_code == 200 else {}
+    except Exception as exc:
+        logger.error("a2a_get_agent failed: %s", exc)
+        return {}

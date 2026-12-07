@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Incident Management — Complete Project Documentation</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-hover: #24344d;
+      --card-bg: #1e293b;
+      --border: #334155;
+      --border-accent: #3b82f6;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent: #38bdf8;
+      --accent-rgb: 56, 189, 248;
+      --brand: #6366f1;
+      --brand-light: #818cf8;
+      --ok: #22c55e;
+      --warn: #eab308;
+      --bad: #ef4444;
+      --purple: #a855f7;
+      --code-bg: #090d16;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 2rem 1rem;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(56, 189, 248, 0.15));
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      padding: 2.5rem 2rem;
+      margin-bottom: 2rem;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+    }
+
+    .badge-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .badge-purple { background: rgba(168, 85, 247, 0.15); color: var(--purple); border-color: rgba(168, 85, 247, 0.3); }
+    .badge-green { background: rgba(34, 197, 94, 0.15); color: var(--ok); border-color: rgba(34, 197, 94, 0.3); }
+    .badge-yellow { background: rgba(234, 179, 8, 0.15); color: var(--warn); border-color: rgba(234, 179, 8, 0.3); }
+
+    h1 {
+      font-size: 2.25rem;
+      font-weight: 800;
+      line-height: 1.2;
+      background: linear-gradient(to right, #ffffff, #93c5fd);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 0.75rem;
+    }
+
+    .subtitle {
+      font-size: 1.1rem;
+      color: var(--text-muted);
+      max-width: 850px;
+    }
+
+    /* Navigation */
+    .toc {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .toc h3 {
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      margin-bottom: 0.75rem;
+    }
+
+    .toc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 0.5rem 1rem;
+      list-style: none;
+    }
+
+    .toc-grid a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+      transition: color 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .toc-grid a:hover {
+      color: var(--accent);
+    }
+
+    /* Section styling */
+    section {
+      margin-bottom: 3rem;
+    }
+
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: #ffffff;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.5rem;
+      margin-bottom: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    h3 {
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin: 1.25rem 0 0.5rem 0;
+    }
+
+    p {
+      margin-bottom: 1rem;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+    }
+
+    /* Cards */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      padding: 1.25rem;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .card:hover {
+      border-color: rgba(56, 189, 248, 0.4);
+      transform: translateY(-2px);
+    }
+
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card-subtitle {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 0.5rem;
+      font-weight: 600;
+    }
+
+    .card p {
+      font-size: 0.875rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .card ul {
+      margin-left: 1.2rem;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .card li {
+      margin-bottom: 0.25rem;
+    }
+
+    /* Architecture visual box */
+    .architecture-box {
+      background: #090d16;
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      padding: 1.5rem;
+      margin: 1.5rem 0;
+      overflow-x: auto;
+    }
+
+    /* Tables */
+    .table-container {
+      overflow-x: auto;
+      margin: 1.25rem 0;
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.875rem;
+    }
+
+    th {
+      background: #111827;
+      color: var(--text);
+      font-weight: 600;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border);
+      padding: 0.15rem 0.35rem;
+      border-radius: 0.25rem;
+      font-size: 0.825rem;
+      color: #38bdf8;
+    }
+
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 1rem;
+      overflow-x: auto;
+      font-size: 0.85rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: #e2e8f0;
+      margin: 1rem 0;
+    }
+
+    .pill {
+      display: inline-block;
+      font-size: 0.75rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 4px;
+      font-weight: 600;
+      background: #334155;
+      color: #f1f5f9;
+    }
+
+    .pill-get { background: #0369a1; color: #e0f2fe; }
+    .pill-post { background: #15803d; color: #dcfce7; }
+    .pill-del { background: #b91c1c; color: #fee2e2; }
+
+    /* Flow step visual */
+    .flow-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      margin: 1.5rem 0;
+    }
+
+    .flow-step {
+      display: flex;
+      gap: 1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      padding: 1rem 1.25rem;
+      align-items: flex-start;
+    }
+
+    .step-number {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 2rem;
+      height: 2rem;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--brand), var(--accent));
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.875rem;
+      flex-shrink: 0;
+    }
+
+    .step-content h4 {
+      color: #ffffff;
+      font-size: 0.95rem;
+      margin-bottom: 0.25rem;
+    }
+
+    .step-content p {
+      margin-bottom: 0;
+      font-size: 0.85rem;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      margin-top: 4rem;
+      padding-top: 1.5rem;
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--text-dim);
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <div class="badge-bar">
+      <span class="badge">Enterprise ITSM AI</span>
+      <span class="badge badge-purple">4-Layer Architecture</span>
+      <span class="badge badge-green">Production Ready</span>
+      <span class="badge badge-yellow">FastAPI + Next.js 16</span>
+    </div>
+    <h1>AI Incident Management</h1>
+    <p class="subtitle">Complete technical documentation detailing the architecture, frameworks, protocols, database schemas, and end-to-end incident resolution lifecycle.</p>
+  </header>
+
+  <!-- Table of Contents -->
+  <nav class="toc">
+    <h3>Documentation Sections</h3>
+    <ul class="toc-grid">
+      <li><a href="#overview">1. Executive Overview & Purpose</a></li>
+      <li><a href="#four-layers">2. 4-Layer Separation of Concerns</a></li>
+      <li><a href="#architecture">3. System Architecture & Diagram</a></li>
+      <li><a href="#tech-stack">4. Technology Stack & Why It's Used</a></li>
+      <li><a href="#lifecycle">5. Incident Resolution Lifecycle</a></li>
+      <li><a href="#a2a">6. A2A Protocol & AgentCards</a></li>
+      <li><a href="#mcp">7. Model Context Protocol (MCP)</a></li>
+      <li><a href="#crewai">8. CrewAI Multi-Agent Reasoning</a></li>
+      <li><a href="#rag">9. Semantic RAG & Vector Store</a></li>
+      <li><a href="#database">10. Database Schema & Storage</a></li>
+      <li><a href="#api">11. REST API & Endpoints Reference</a></li>
+      <li><a href="#security">12. Security & Data Isolation</a></li>
+      <li><a href="#files">13. Project Directory Map</a></li>
+      <li><a href="#execution">14. Setup, Run & Testing Guide</a></li>
+    </ul>
+  </nav>
+
+  <!-- Section 1: Overview -->
+  <section id="overview">
+    <h2>1. Executive Overview & Purpose</h2>
+    <p>The <strong>AI Incident Management</strong> platform is an enterprise system built to automate technical IT incident triage, diagnostic gathering, root-cause investigation, and multi-tier resolution. It guides users through an interactive support lifecycle while eliminating repetitive Tier-1 bottlenecks and preserving all diagnostic history across escalations.</p>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-subtitle">Key Problem Solved</div>
+        <div class="card-title">Eliminating Triage Bottlenecks</div>
+        <p>Helps IT support desks handle high volumes of IT tickets (VPN drops, mail sync failures, permission issues) instantly with zero wait times, consistent step-by-step guidance, and automatic escalation when software-based fixes fail.</p>
+      </div>
+      <div class="card">
+        <div class="card-subtitle">Core Innovation</div>
+        <div class="card-title">4-Layer Separation of Concerns</div>
+        <p>Unlike monolithic AI agents where one prompt does everything, this system splits responsibilities into <strong>Orchestration (LangGraph)</strong>, <strong>Delegation (A2A)</strong>, <strong>Reasoning (CrewAI)</strong>, and <strong>Tools (MCP)</strong>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: Four Layers -->
+  <section id="four-layers">
+    <h2>2. 4-Layer Separation of Concerns</h2>
+    <p>Every framework in this repository has a single, strictly defined role with zero functional overlap:</p>
+
+    <div class="grid-4">
+      <div class="card" style="border-top: 3px solid #38bdf8;">
+        <div class="card-subtitle">Layer 1: Orchestration</div>
+        <div class="card-title">LangGraph</div>
+        <p><strong>"What happens next?"</strong></p>
+        <ul>
+          <li>State machine management</li>
+          <li>Checkpointer (MemorySaver)</li>
+          <li>Human-in-the-loop pauses</li>
+          <li>Branching & routing</li>
+        </ul>
+      </div>
+
+      <div class="card" style="border-top: 3px solid #a855f7;">
+        <div class="card-subtitle">Layer 2: Delegation</div>
+        <div class="card-title">A2A Protocol</div>
+        <p><strong>"Which agent acts?"</strong></p>
+        <ul>
+          <li>AgentCard discovery</li>
+          <li>TaskRequest / Response</li>
+          <li>Delegation loop guards</li>
+          <li>Context propagation</li>
+        </ul>
+      </div>
+
+      <div class="card" style="border-top: 3px solid #6366f1;">
+        <div class="card-subtitle">Layer 3: Reasoning</div>
+        <div class="card-title">CrewAI + LLM</div>
+        <p><strong>"How do I reason?"</strong></p>
+        <ul>
+          <li>L1, L2, L3 Personas</li>
+          <li>Structured JSON output</li>
+          <li>Root-cause deduction</li>
+          <li>Actionable plan synthesis</li>
+        </ul>
+      </div>
+
+      <div class="card" style="border-top: 3px solid #22c55e;">
+        <div class="card-subtitle">Layer 4: Capabilities</div>
+        <div class="card-title">MCP (Tools)</div>
+        <p><strong>"Which tool to run?"</strong></p>
+        <ul>
+          <li>Canonical tool registry</li>
+          <li>ChromaDB RAG query</li>
+          <li>SQLite incident updates</li>
+          <li>Human handoff queue</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: Architecture Diagram -->
+  <section id="architecture">
+    <h2>3. System Architecture & Component Interactions</h2>
+    <div class="architecture-box">
+      <pre>
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                               NEXT.JS 16 WEB FRONTEND (PORT 3000)                      │
+│        App Router · React Server Components · Tailwind v4 · httpOnly Session Cookie    │
+└───────────────────────────────────────────┬────────────────────────────────────────────┘
+                                            │ HTTP / JSON (Server-to-Server Proxy)
+                                            ▼
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                              FASTAPI BACKEND GATEWAY (PORT 8000)                       │
+│    /auth (JWT)  │  /incidents (Workflow)  │  /admin (Analytics)  │  /agents  │  /mcp   │
+└───────────────────────────────────────────┬────────────────────────────────────────────┘
+                                            │ Invokes Stream Runner
+                                            ▼
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                          LANGGRAPH STATEFUL WORKFLOW ORCHESTRATOR                      │
+│                                                                                        │
+│   [rag_node] ──────► [l1_resolution] ──────► (User verification: Yes? No? Awaiting?)    │
+│       │                      │                                 │                       │
+│       │ (MCP Tool Call)      │ (A2A Delegation)                ▼ (No)                  │
+│       ▼                      ▼                           [diagnostics_node]            │
+│  MCPClient               A2AClient                               │ (Ask 1-by-1 Qs)     │
+│       │                      │                                   ▼                     │
+│       ▼                      ▼                           [routing_decision]            │
+│  search_kb                l1_agent                               │                     │
+│   (ChromaDB)             (CrewAI)                                ▼                     │
+│                                                          [l2_resolution] (A2A: l2_agent)│
+│                                                                  │ (Verified?)         │
+│                                                                  ▼ (No)                │
+│                                                          [l3_resolution] (A2A: l3_agent)│
+│                                                                  │ (Verified?)         │
+│                                                                  ▼ (No)                │
+│   [persist_incident] ◄────────────────────────────────── [human_handoff]               │
+│       │                                                          │                     │
+│       ▼                                                          ▼                     │
+│    SQLite DB                                             Admin Handoff Queue           │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+      </pre>
+    </div>
+  </section>
+
+  <!-- Section 4: Technology Stack -->
+  <section id="tech-stack">
+    <h2>4. Technology Stack & Why It's Used</h2>
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Technology</th>
+            <th>Role</th>
+            <th>How It Is Used</th>
+            <th>Why It Is Used</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>FastAPI</strong></td>
+            <td>Backend REST Gateway</td>
+            <td>Exposes REST routes for auth, incidents, admin analytics, MCP tools, and A2A agent cards.</td>
+            <td>High-speed async Python execution, built-in Pydantic validation, automatic OpenAPI specs.</td>
+          </tr>
+          <tr>
+            <td><strong>Next.js 16</strong></td>
+            <td>Web UI</td>
+            <td>Client and server-rendered incident workspace, chat stream, verification dialogs, and admin metrics.</td>
+            <td>Zero client-side token exposure via server proxying, instant Tailwind v4 rendering, App Router.</td>
+          </tr>
+          <tr>
+            <td><strong>LangGraph</strong></td>
+            <td>Workflow Engine</td>
+            <td>Coordinates the incident graph nodes, manages pauses/resumes, and checks memory state.</td>
+            <td>Cyclic graph control, robust state checkpointers, deterministic routing transitions.</td>
+          </tr>
+          <tr>
+            <td><strong>A2A Protocol</strong></td>
+            <td>Agent Discovery & Tasks</td>
+            <td>Standardizes AgentCards (<code>/agents</code>) and TaskRequests (<code>/agents/{id}/tasks</code>).</td>
+            <td>Decouples agents from workflow code, supports independent scaling, prevents circular loops.</td>
+          </tr>
+          <tr>
+            <td><strong>CrewAI</strong></td>
+            <td>Reasoning Engine</td>
+            <td>Executes L1, L2, and L3 agent tasks and formats clean, structured JSON troubleshooting steps.</td>
+            <td>Role-based personas with dedicated backstories that focus purely on technical reasoning.</td>
+          </tr>
+          <tr>
+            <td><strong>Model Context Protocol (MCP)</strong></td>
+            <td>Tool Execution</td>
+            <td>Canonical tool interface for vector retrieval, incident records, status checks, and escalation.</td>
+            <td>Anthropic's open standard for tool invocation; prevents untracked DB calls.</td>
+          </tr>
+          <tr>
+            <td><strong>ChromaDB</strong></td>
+            <td>Semantic Vector Store</td>
+            <td>Stores embeddings for 46,000+ historical ITSM resolution records in <code>artifacts/chroma_db</code>.</td>
+            <td>Fast, local, zero-config vector similarity searches for contextual RAG retrieval.</td>
+          </tr>
+          <tr>
+            <td><strong>Sentence Transformers</strong></td>
+            <td>Embeddings Model</td>
+            <td>Generates 384-dimensional dense vectors using <code>all-MiniLM-L6-v2</code>.</td>
+            <td>High embedding quality, runs locally without external API latency or cost.</td>
+          </tr>
+          <tr>
+            <td><strong>SQLite & SQLAlchemy</strong></td>
+            <td>Relational DB</td>
+            <td>Stores User accounts, complete Incident state snapshots, and HumanHandoff queues.</td>
+            <td>Zero-setup ACID transactional persistence that runs cross-platform out of the box.</td>
+          </tr>
+          <tr>
+            <td><strong>Anthropic Claude Sonnet 4.5</strong></td>
+            <td>Core LLM</td>
+            <td>Powers diagnostic question formulation, triage decisions, and CrewAI agent reasoning.</td>
+            <td>State-of-the-art instruction following, complex technical problem solving, structured JSON schemas.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Section 5: Incident Lifecycle -->
+  <section id="lifecycle">
+    <h2>5. End-to-End Incident Resolution Lifecycle</h2>
+    <div class="flow-steps">
+      <div class="flow-step">
+        <div class="step-number">1</div>
+        <div class="step-content">
+          <h4>Intake & Semantic RAG Retrieval</h4>
+          <p>User submits their issue. The workflow initiates at <code>rag_node</code>, calling MCP tool <code>search_knowledge_base</code> to fetch relevant historical ITSM incidents from ChromaDB.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="step-number">2</div>
+        <div class="step-content">
+          <h4>Level 1 (L1) First-Response Troubleshooting</h4>
+          <p>LangGraph delegates to <code>l1_agent</code> via A2A. The CrewAI L1 Crew provides numbered, actionable steps. The graph pauses (<code>awaiting_user_input = True</code>) and asks: <em>"Did these steps resolve your issue?"</em></p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="step-number">3</div>
+        <div class="step-content">
+          <h4>User Verification & Diagnostic Gathering</h4>
+          <p>If user answers <strong>"Yes"</strong>, the incident is marked <strong>RESOLVED</strong>. If <strong>"No"</strong>, <code>diagnostics_node</code> asks targeted diagnostic questions one-by-one. When answered, the accumulated Q&A context is routed to L2.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="step-number">4</div>
+        <div class="step-content">
+          <h4>Level 2 (L2) Specialist Root-Cause Resolution</h4>
+          <p>LangGraph delegates to <code>l2_agent</code> via A2A with the full diagnostic history. CrewAI L2 Crew deduces the specialist root cause and returns advanced technical steps. The system pauses for user verification.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="step-number">5</div>
+        <div class="step-content">
+          <h4>Level 3 (L3) Expert Infrastructure Remediation</h4>
+          <p>If L2 fails, the incident escalates to <code>l3_agent</code> via A2A. The L3 Expert Crew investigates deep infrastructure, configuration drift, and system dependencies, returning senior-engineer instructions.</p>
+        </div>
+      </div>
+      <div class="flow-step">
+        <div class="step-number">6</div>
+        <div class="step-content">
+          <h4>Human Support Handoff</h4>
+          <p>If L3 fails, the incident transitions to <code>human_handoff_node</code>. An automated <code>HumanHandoff</code> record is created with the complete transcript of all steps tried, Q&A collected, and escalation reason. The incident is queued on the Admin Dashboard.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: A2A Protocol -->
+  <section id="a2a">
+    <h2>6. A2A (Agent-to-Agent) Protocol & AgentCards</h2>
+    <p>A2A establishes an explicit task delegation interface between agents via REST:</p>
+
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Agent ID</th>
+            <th>Name</th>
+            <th>Skills</th>
+            <th>Role & Capabilities</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>l1_agent</code></td>
+            <td>Level 1 IT Support Agent</td>
+            <td><code>basic_troubleshooting</code>, <code>rag_search</code></td>
+            <td>Quick first-line troubleshooting using retrieved knowledge context.</td>
+          </tr>
+          <tr>
+            <td><code>l2_agent</code></td>
+            <td>Level 2 IT Support Specialist</td>
+            <td><code>specialist_analysis</code>, <code>diagnostic_interpretation</code></td>
+            <td>Specialist root-cause analysis based on accumulated diagnostic Q&A.</td>
+          </tr>
+          <tr>
+            <td><code>l3_agent</code></td>
+            <td>Level 3 IT Expert</td>
+            <td><code>expert_analysis</code>, <code>human_handoff_decision</code></td>
+            <td>Expert engineering analysis for complex unresolved infrastructure incidents.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Delegation Safety Rules</h3>
+    <ul>
+      <li><strong>Max Delegation Count</strong>: Capped at <code>MAX_DELEGATION_COUNT = 2</code> (L1 &rarr; L2 &rarr; L3).</li>
+      <li><strong>Strict Progressive Hierarchy</strong>: Backward delegation (e.g. L2 &rarr; L1) is blocked with <code>INVALID_DELEGATION</code>.</li>
+    </ul>
+  </section>
+
+  <!-- Section 7: MCP Layer -->
+  <section id="mcp">
+    <h2>7. Model Context Protocol (MCP) Tool Layer</h2>
+    <p>MCP is the canonical tool execution layer. Nodes and agents do not execute raw queries; they invoke MCP tools via <code>POST /mcp/tools/call</code>:</p>
+
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Tool Name</th>
+            <th>Parameters</th>
+            <th>Target Backend</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>search_knowledge_base</code></td>
+            <td><code>query: str, k: int = 5</code></td>
+            <td>ChromaDB</td>
+            <td>Semantic vector search over 46,000+ historical ITSM resolution records.</td>
+          </tr>
+          <tr>
+            <td><code>create_incident</code></td>
+            <td><code>user_id: int, query: str, incident_id: str, thread_id: str</code></td>
+            <td>SQLite (<code>incidents</code>)</td>
+            <td>Creates and records a new incident skeleton.</td>
+          </tr>
+          <tr>
+            <td><code>get_incident_status</code></td>
+            <td><code>incident_id: str</code></td>
+            <td>SQLite (<code>incidents</code>)</td>
+            <td>Fetches current incident metadata, resolution tier, and status.</td>
+          </tr>
+          <tr>
+            <td><code>escalate_incident</code></td>
+            <td><code>incident_id: str, reason: str</code></td>
+            <td>SQLite (<code>incidents</code>)</td>
+            <td>Marks incident as <code>ESCALATED</code> and logs the reason.</td>
+          </tr>
+          <tr>
+            <td><code>list_handoffs</code></td>
+            <td><code>limit: int = 20, resolved: bool = False</code></td>
+            <td>SQLite (<code>handoffs</code>)</td>
+            <td>Retrieves the queue of pending human support handoffs.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Section 8: Database Schema -->
+  <section id="database">
+    <h2>8. Database Models & Schema</h2>
+    <p>The SQLite database (<code>artifacts/incidents.db</code>) is managed by SQLAlchemy in <code>backend/database/models.py</code>:</p>
+
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Table</th>
+            <th>Primary Key</th>
+            <th>Foreign Keys</th>
+            <th>Key Columns</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>users</code></td>
+            <td><code>id</code> (Integer)</td>
+            <td>None</td>
+            <td><code>username</code>, <code>email</code>, <code>password_hash</code>, <code>role</code> (user/admin), <code>is_active</code></td>
+            <td>User and administrator accounts.</td>
+          </tr>
+          <tr>
+            <td><code>incidents</code></td>
+            <td><code>id</code> (Integer)</td>
+            <td><code>user_id</code> &rarr; <code>users.id</code></td>
+            <td><code>incident_id</code> (UUID), <code>thread_id</code> (UUID), <code>user_query</code>, <code>l1_resolution</code>, <code>diagnostic_questions</code>, <code>diagnostic_answers</code>, <code>l2_analysis</code>, <code>l3_analysis</code>, <code>status</code>, <code>resolution_level</code></td>
+            <td>Complete snapshot of each incident's state, conversation, and resolution progress.</td>
+          </tr>
+          <tr>
+            <td><code>handoffs</code></td>
+            <td><code>id</code> (Integer)</td>
+            <td><code>incident_id</code> &rarr; <code>incidents.id</code>, <code>user_id</code> &rarr; <code>users.id</code></td>
+            <td><code>issue_summary</code>, <code>escalation_reason</code>, <code>ai_confidence</code>, <code>l1_summary</code>, <code>diagnostics_summary</code>, <code>l2_summary</code>, <code>l3_summary</code>, <code>resolved</code></td>
+            <td>Packaged human engineer handoff records for unresolvable issues.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Section 9: API Reference -->
+  <section id="api">
+    <h2>9. REST API & Endpoints Reference</h2>
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Group</th>
+            <th>Method</th>
+            <th>Path</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Auth</strong></td>
+            <td><span class="pill pill-post">POST</span></td>
+            <td><code>/auth/register</code></td>
+            <td>Register a new user account</td>
+          </tr>
+          <tr>
+            <td><strong>Auth</strong></td>
+            <td><span class="pill pill-post">POST</span></td>
+            <td><code>/auth/login</code></td>
+            <td>Authenticate and receive JWT Bearer token</td>
+          </tr>
+          <tr>
+            <td><strong>Auth</strong></td>
+            <td><span class="pill pill-get">GET</span></td>
+            <td><code>/auth/me</code></td>
+            <td>Get current authenticated user information</td>
+          </tr>
+          <tr>
+            <td><strong>Incidents</strong></td>
+            <td><span class="pill pill-post">POST</span></td>
+            <td><code>/incidents</code></td>
+            <td>Create incident and run initial RAG + L1 workflow</td>
+          </tr>
+          <tr>
+            <td><strong>Incidents</strong></td>
+            <td><span class="pill pill-post">POST</span></td>
+            <td><code>/incidents/{thread_id}/resume</code></td>
+            <td>Resume workflow with verification (Yes/No) or diagnostic answer</td>
+          </tr>
+          <tr>
+            <td><strong>Incidents</strong></td>
+            <td><span class="pill pill-get">GET</span></td>
+            <td><code>/incidents/history</code></td>
+            <td>Get incident history for the authenticated user</td>
+          </tr>
+          <tr>
+            <td><strong>Incidents</strong></td>
+            <td><span class="pill pill-get">GET</span></td>
+            <td><code>/incidents/{incident_id}</code></td>
+            <td>Get full incident detail and conversation transcript</td>
+          </tr>
+          <tr>
+            <td><strong>MCP</strong></td>
+            <td><span class="pill pill-get">GET</span></td>
+            <td><code>/mcp/tools/list</code></td>
+            <td>List all 5 registered Model Context Protocol tools</td>
+          </tr>
+          <tr>
+            <td><strong>MCP</strong></td>
+            <td><span class="pill pill-post">POST</span></td>
+            <td><code>/mcp/tools/call</code></td>
+            <td>Call a registered MCP tool by name with arguments</td>
+          </tr>
+          <tr>
+            <td><strong>A2A</strong></td>
+            <td><span class="pill pill-get">GET</span></td>
+            <td><code>/agents</code></td>
+            <td>List all registered A2A AgentCards</td>
+          </tr>
+          <tr>
+            <td><strong>A2A</strong></td>
+            <td><span class="pill pill-post">POST</span></td>
+            <td><code>/agents/{agent_id}/tasks</code></td>
+            <td>Submit an A2A TaskRequest to delegate work to an agent</td>
+          </tr>
+          <tr>
+            <td><strong>Admin</strong></td>
+            <td><span class="pill pill-get">GET</span></td>
+            <td><code>/admin/dashboard</code></td>
+            <td>System-wide KPIs, MTTR metrics, and resolution tier stats</td>
+          </tr>
+          <tr>
+            <td><strong>Admin</strong></td>
+            <td><span class="pill pill-get">GET</span></td>
+            <td><code>/admin/handoffs</code></td>
+            <td>List pending human engineer handoff queue</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Section 10: Security -->
+  <section id="security">
+    <h2>10. Security & Data Isolation</h2>
+    <ul>
+      <li><strong>Localhost Binding (127.0.0.1)</strong>: All internal services (FastAPI on 8000, MCP on 8001, Next.js on 3000) bind exclusively to <code>127.0.0.1</code>.</li>
+      <li><strong>JWT Authentication</strong>: Authenticated with <code>HS256</code> signed tokens with configurable expiration (480 mins). Passwords securely hashed with <code>bcrypt</code>.</li>
+      <li><strong>Data Isolation</strong>: Endpoints enforce strict ownership checks. Regular users cannot view or modify incidents belonging to other users (returns <code>403 Forbidden</code>).</li>
+      <li><strong>Server-Side Proxying</strong>: Next.js API routes attach authorization headers on the server side; session tokens are stored in secure <code>httpOnly</code> cookies.</li>
+    </ul>
+  </section>
+
+  <!-- Section 11: Setup & Running -->
+  <section id="execution">
+    <h2>11. Setup, Execution & Testing Guide</h2>
+    <pre>
+# 1. Setup Python Virtual Environment
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS/Linux
+
+# 2. Install Dependencies
+pip install -r requirements.txt
+
+# 3. Configure Environment
+cp .env.example .env            # Edit .env with your ANTHROPIC_API_KEY
+
+# 4. Initialize Database & RAG Knowledge Base
+python run.py init-db
+python run.py setup-admin       # Set admin password interactively
+python run.py init-rag          # Builds ChromaDB from data/*.csv
+
+# 5. Install Frontend Dependencies
+cd web
+npm install
+cp .env.example .env.local
+cd ..
+
+# 6. Start the Servers
+# Terminal 1: FastAPI Backend (Port 8000)
+python run.py backend
+
+# Terminal 2: Standalone MCP Server (Port 8001, Optional)
+python run.py mcp-server
+
+# Terminal 3: Next.js Frontend (Port 3000)
+python run.py frontend
+
+# 7. Run Automated Tests
+python run.py test              # Run Pytest suite
+python smoke_test.py            # Run End-to-End Acceptance Test
+    </pre>
+  </section>
+
+  <footer>
+    <p>AI Incident Management — Complete Technical Documentation · Made with IBM Bob</p>
+  </footer>
+
+</div>
+
+</body>
+</html>

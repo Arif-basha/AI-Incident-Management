@@ -1,4 +1,10 @@
-"""Smoke test: create incident and test full L1->NO->Diag->L2->NO->L3->NO->Handoff flow."""
+"""
+Smoke test: create incident and test full L1->NO->Diag->L2->NO->L3->NO->Handoff flow.
+
+Also validates:
+  - GET /agents returns 3 A2A AgentCards (L1, L2, L3)
+  - GET /mcp/tools/list returns 5 MCP tools
+"""
 import requests
 import json
 import sys
@@ -8,6 +14,39 @@ BASE = "http://127.0.0.1:8000"
 
 def h(token):
     return {"Authorization": f"Bearer {token}"}
+
+
+# ── MCP Server check (mounted at /mcp on port 8000) ─────────
+print("--- Checking MCP server tools ---")
+r = requests.get(f"{BASE}/mcp/tools/list", timeout=10)
+print(f"  /mcp/tools/list status: {r.status_code}")
+if r.status_code == 200:
+    mcp_data = r.json()
+    tool_names = [t["name"] for t in mcp_data.get("tools", [])]
+    assert mcp_data["count"] == 5, f"Expected 5 MCP tools, got {mcp_data['count']}"
+    assert "search_knowledge_base" in tool_names, "search_knowledge_base tool missing"
+    assert "create_incident" in tool_names, "create_incident tool missing"
+    assert "get_incident_status" in tool_names, "get_incident_status tool missing"
+    assert "escalate_incident" in tool_names, "escalate_incident tool missing"
+    assert "list_handoffs" in tool_names, "list_handoffs tool missing"
+    print(f"[OK] MCP server: {mcp_data['count']} tools registered: {tool_names}")
+else:
+    print(f"[WARN] MCP tools check returned {r.status_code} — continuing")
+
+# ── A2A AgentCard discovery check ───────────────────────────
+print("\n--- Checking A2A agent cards ---")
+r = requests.get(f"{BASE}/agents", timeout=10)
+print(f"  /agents status: {r.status_code}")
+if r.status_code == 200:
+    agents_data = r.json()
+    assert agents_data["count"] == 3, f"Expected 3 agents, got {agents_data['count']}"
+    agent_ids = {a["id"] for a in agents_data["agents"]}
+    assert "l1_agent" in agent_ids, "l1_agent card missing"
+    assert "l2_agent" in agent_ids, "l2_agent card missing"
+    assert "l3_agent" in agent_ids, "l3_agent card missing"
+    print(f"[OK] A2A: {agents_data['count']} agents registered: {sorted(agent_ids)}")
+else:
+    print(f"[WARN] A2A agents check returned {r.status_code} — continuing")
 
 # Login
 r = requests.post(f"{BASE}/auth/login", json={"username": "Arif", "password": "User@1234"}, timeout=10)

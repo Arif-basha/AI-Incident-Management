@@ -146,6 +146,7 @@ def main() -> None:
             "evaluation": _import_page("evaluation"),
             "users": _import_page("users"),
             "system": _import_page("system"),
+            "frameworks": _import_page("frameworks"),
         }
 
         page_key = current_page if current_page in admin_pages else "admin_dashboard"

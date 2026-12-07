@@ -1,0 +1,705 @@
+
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Incident Management — Complete Documentation</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.7; color: #1f2328; background: #ffffff; }
+  .page { max-width: 900px; margin: 0 auto; padding: 40px 24px 80px; }
+
+  h1 { font-size: 26px; font-weight: 700; margin-bottom: 6px; }
+  h2 { font-size: 20px; font-weight: 700; margin: 48px 0 14px; border-bottom: 2px solid #e5e7eb; padding-bottom: 6px; color: #1f2328; }
+  h3 { font-size: 15px; font-weight: 700; margin: 28px 0 10px; color: #1f2328; }
+  h4 { font-size: 13px; font-weight: 700; margin: 18px 0 6px; color: #3b82d4; text-transform: uppercase; letter-spacing: 0.04em; }
+  p  { margin-bottom: 10px; color: #1f2328; }
+  .subtitle { color: #57606a; font-size: 14px; margin-bottom: 32px; }
+
+  /* Section badge */
+  .section-label { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; margin-bottom: 8px; }
+  .label-blue   { background: #dbeafe; color: #1d4ed8; }
+  .label-green  { background: #dcfce7; color: #15803d; }
+  .label-orange { background: #ffedd5; color: #c2410c; }
+  .label-purple { background: #f3e8ff; color: #7e22ce; }
+  .label-red    { background: #fee2e2; color: #991b1b; }
+  .label-gray   { background: #f1f5f9; color: #475569; }
+
+  /* Flow steps */
+  .flow { display: flex; flex-direction: column; gap: 0; margin: 16px 0; }
+  .step { display: flex; gap: 14px; align-items: flex-start; position: relative; }
+  .step:not(:last-child)::before { content: ''; position: absolute; left: 17px; top: 36px; bottom: -4px; width: 2px; background: #e5e7eb; z-index: 0; }
+  .step-num { flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; z-index: 1; }
+  .step-body { flex: 1; padding: 4px 0 20px; }
+  .step-body strong { display: block; font-size: 14px; margin-bottom: 3px; }
+  .step-body .detail { font-size: 13px; color: #57606a; }
+  .step-body .tech-tag { display: inline-block; font-size: 11px; font-weight: 600; background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 4px; padding: 1px 7px; margin: 3px 3px 0 0; color: #3b82d4; }
+
+  .num-blue   { background: #dbeafe; color: #1d4ed8; }
+  .num-green  { background: #dcfce7; color: #15803d; }
+  .num-orange { background: #ffedd5; color: #c2410c; }
+  .num-purple { background: #f3e8ff; color: #7e22ce; }
+  .num-red    { background: #fee2e2; color: #991b1b; }
+  .num-gray   { background: #f1f5f9; color: #475569; }
+
+  /* Table */
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
+  thead tr { background: #f7f8fa; }
+  th { text-align: left; padding: 9px 12px; font-weight: 700; border-bottom: 2px solid #e5e7eb; color: #1f2328; }
+  td { padding: 8px 12px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+  tr:hover td { background: #fafbfc; }
+
+  /* Code */
+  code { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 4px; padding: 1px 6px; font-family: 'Cascadia Code', 'Fira Code', monospace; font-size: 12px; color: #c2410c; }
+  pre  { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 6px; padding: 14px 16px; margin: 10px 0; overflow-x: auto; font-family: 'Cascadia Code', 'Fira Code', monospace; font-size: 12px; color: #1f2328; line-height: 1.6; }
+
+  /* Callout */
+  .callout { background: #f7f8fa; border-left: 4px solid #3b82d4; border-radius: 0 6px 6px 0; padding: 12px 16px; margin: 14px 0; font-size: 13px; }
+  .callout.orange { border-left-color: #f97316; }
+  .callout.green  { border-left-color: #22c55e; }
+  .callout.red    { border-left-color: #ef4444; }
+  .callout.purple { border-left-color: #a855f7; }
+
+  /* Architecture box */
+  .arch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0; }
+  .arch-box { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px; }
+  .arch-box h4 { margin-top: 0; margin-bottom: 8px; }
+  .arch-box ul { padding-left: 18px; font-size: 13px; color: #57606a; }
+  .arch-box ul li { margin-bottom: 4px; }
+
+  /* State flow diagram */
+  .state-flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 14px 0; }
+  .state-box { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; }
+  .state-box.active { background: #dbeafe; border-color: #93c5fd; color: #1d4ed8; }
+  .state-box.crew { background: #f3e8ff; border-color: #d8b4fe; color: #7e22ce; }
+  .state-box.tool { background: #ffedd5; border-color: #fdba74; color: #c2410c; }
+  .state-box.end-ok  { background: #dcfce7; border-color: #86efac; color: #15803d; }
+  .state-box.end-bad { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+  .arrow { color: #9ca3af; font-size: 16px; font-weight: 700; }
+
+  .divider { border: none; border-top: 1px solid #e5e7eb; margin: 40px 0; }
+
+  footer { margin-top: 60px; padding-top: 16px; border-top: 1px solid #e5e7eb; font-size: 12px; color: #9ca3af; text-align: center; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>AI Incident Management</h1>
+  <p class="subtitle">Complete Application Flow, Technology Choices &amp; Execution Sequence</p>
+
+  
+  <h2>1. System Overview</h2>
+
+  <p>This is an enterprise AI-powered IT incident management platform. A user describes an IT problem; the system progressively troubleshoots it through four automated tiers. Only if all three AI tiers fail does a human specialist take over. Every interaction is persisted to a database so sessions survive restarts.</p>
+
+  <div class="arch-grid">
+    <div class="arch-box">
+      <h4 class="label-blue" style="background:none;padding:0;color:#1d4ed8">Frontend (port 8501)</h4>
+      <ul>
+        <li>Streamlit — ChatGPT-style UI</li>
+        <li>Session-based navigation</li>
+        <li>User &amp; Admin role views</li>
+        <li>Calls backend over HTTP (httpx)</li>
+      </ul>
+    </div>
+    <div class="arch-box">
+      <h4 style="margin-top:0;margin-bottom:8px;color:#15803d">Backend (port 8000)</h4>
+      <ul>
+        <li>FastAPI — REST API + middleware</li>
+        <li>SQLAlchemy + SQLite — persistence</li>
+        <li>LangGraph — workflow orchestrator</li>
+        <li>CrewAI — agent reasoning (L1/L2/L3)</li>
+      </ul>
+    </div>
+    <div class="arch-box">
+      <h4 style="margin-top:0;margin-bottom:8px;color:#c2410c">MCP Server (port 8001 / /mcp)</h4>
+      <ul>
+        <li>Standalone FastAPI app</li>
+        <li>5 domain tools over HTTP protocol</li>
+        <li>Also mounted at /mcp on port 8000</li>
+        <li>MCPClient used by nodes</li>
+      </ul>
+    </div>
+    <div class="arch-box">
+      <h4 style="margin-top:0;margin-bottom:8px;color:#7e22ce">A2A Protocol (/agents)</h4>
+      <ul>
+        <li>Google Agent-to-Agent spec</li>
+        <li>AgentCard JSON descriptors</li>
+        <li>Task request / response format</li>
+        <li>L1/L2/L3 discovery endpoints</li>
+      </ul>
+    </div>
+  </div>
+
+  
+  <h2>2. One-Time Setup (run once before first use)</h2>
+
+  <div class="flow">
+    <div class="step">
+      <div class="step-num num-gray">1</div>
+      <div class="step-body">
+        <strong>python run.py init-db</strong>
+        <div class="detail">SQLAlchemy reads all <code>Base</code> subclasses from <code>backend/database/models.py</code> and issues <code>CREATE TABLE IF NOT EXISTS</code> for <code>users</code>, <code>incidents</code>, <code>human_handoffs</code>, <code>evaluations</code> against <code>artifacts/incidents.db</code>.</div>
+        <span class="tech-tag">SQLAlchemy 2.x</span><span class="tech-tag">SQLite</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-gray">2</div>
+      <div class="step-body">
+        <strong>python run.py init-rag</strong>
+        <div class="detail"><b>Step A:</b> <code>backend/rag/loader.py</code> reads 46,606 rows from <code>data/knowledge_base/ITSM_data.csv</code>, converts each row to a LangChain <code>Document</code> with structured text (incident type, component, priority, resolution code).<br />
+        <b>Step B:</b> <code>RecursiveCharacterTextSplitter</code> (chunk_size=800, overlap=100) splits them into ~50,000 text chunks.<br />
+        <b>Step C:</b> <code>backend/rag/embeddings.py</code> picks the embedding model — OpenAI <code>text-embedding-3-small</code> if <code>OPENAI_API_KEY</code> is set, otherwise HuggingFace <code>all-MiniLM-L6-v2</code> on CPU.<br />
+        <b>Step D:</b> <code>langchain_chroma.Chroma.from_documents()</code> embeds and stores all chunks into <code>artifacts/chroma_db/</code> in batches of 5,000. Persisted to disk — never rebuilt unless you run init-rag again.</div>
+        <span class="tech-tag">LangChain</span><span class="tech-tag">ChromaDB 1.5.x</span><span class="tech-tag">OpenAI Embeddings</span><span class="tech-tag">HuggingFace fallback</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-gray">3</div>
+      <div class="step-body">
+        <strong>python run.py setup-admin</strong>
+        <div class="detail">Interactive CLI to create the first admin account. Password is bcrypt-hashed (12 rounds) before being written to the <code>users</code> table. The backend also auto-creates an admin on first startup if none exists, generating a random password logged to console.</div>
+        <span class="tech-tag">passlib[bcrypt]</span><span class="tech-tag">SQLAlchemy</span>
+      </div>
+    </div>
+  </div>
+
+  
+  <h2>3. Application Startup</h2>
+
+  <div class="flow">
+    <div class="step">
+      <div class="step-num num-blue">1</div>
+      <div class="step-body">
+        <strong>python run.py backend → uvicorn starts FastAPI on 127.0.0.1:8000</strong>
+        <div class="detail">The <code>lifespan()</code> context manager in <code>backend/api/main.py</code> fires: calls <code>init_db()</code> to verify all tables exist, then <code>_ensure_admin_exists()</code> to create a default admin if the table is empty.</div>
+        <span class="tech-tag">FastAPI</span><span class="tech-tag">uvicorn</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-blue">2</div>
+      <div class="step-body">
+        <strong>Routers are mounted onto the FastAPI app</strong>
+        <div class="detail">
+          <code>/auth/*</code> — JWT login/register<br />
+          <code>/incidents/*</code> — create &amp; resume incidents<br />
+          <code>/admin/*</code> — admin dashboard, handoffs, analytics<br />
+          <code>/admin/evaluations/*</code> — DeepEval results<br />
+          <code>/agents/*</code> — A2A AgentCard discovery + task endpoints<br />
+          <code>/mcp/*</code> — MCP tool endpoints (mcp_router with prefix="/mcp")<br />
+          <code>/health</code>, <code>/system/health</code> — health checks
+        </div>
+        <span class="tech-tag">FastAPI APIRouter</span><span class="tech-tag">CORS middleware</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-blue">3</div>
+      <div class="step-body">
+        <strong>python run.py frontend → Streamlit starts on 127.0.0.1:8501</strong>
+        <div class="detail"><code>frontend/app.py</code> loads. On every page render it checks <code>st.session_state</code> for a JWT token. If missing → shows login/register form. If present → routes to user dashboard or admin dashboard based on the <code>role</code> claim in the JWT.</div>
+        <span class="tech-tag">Streamlit</span><span class="tech-tag">JWT</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-blue">4</div>
+      <div class="step-body">
+        <strong>python run.py mcp-server (optional — standalone MCP on 127.0.0.1:8001)</strong>
+        <div class="detail">Starts <code>backend/mcp_server/app.py</code> as its own uvicorn process. Exposes the same 5 tools but on port 8001 without the /mcp prefix. Useful when LangGraph nodes call the MCP server remotely via <code>MCPClient</code>.</div>
+        <span class="tech-tag">FastAPI</span><span class="tech-tag">uvicorn</span><span class="tech-tag">MCP Protocol</span>
+      </div>
+    </div>
+  </div>
+
+  
+  <h2>4. User Authentication Flow</h2>
+
+  <div class="flow">
+    <div class="step">
+      <div class="step-num num-green">1</div>
+      <div class="step-body">
+        <strong>User submits username + password on Streamlit login form</strong>
+        <div class="detail"><code>frontend/utils/api.py</code> sends <code>POST /auth/login</code> via <code>httpx</code> to the FastAPI backend.</div>
+        <span class="tech-tag">httpx</span><span class="tech-tag">Streamlit</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-green">2</div>
+      <div class="step-body">
+        <strong>FastAPI auth endpoint verifies credentials</strong>
+        <div class="detail"><code>backend/api/auth.py</code> → <code>backend/services/auth_service.py</code>. Fetches the user by username/email from SQLite. Calls <code>passlib.verify()</code> to compare the submitted password against the bcrypt hash. On success, issues a JWT signed with <code>HS256</code> and the <code>SECRET_KEY</code>. Token expires in 480 minutes (8 hours).</div>
+        <span class="tech-tag">passlib[bcrypt]</span><span class="tech-tag">python-jose</span><span class="tech-tag">SQLAlchemy</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-green">3</div>
+      <div class="step-body">
+        <strong>Token stored in Streamlit session_state</strong>
+        <div class="detail"><code>frontend/utils/auth.py</code> stores the token in <code>st.session_state["token"]</code>. Every subsequent API call in <code>frontend/utils/api.py</code> attaches it as <code>Authorization: Bearer &lt;token&gt;</code>. Backend dependency <code>backend/api/deps.py</code> decodes and validates the token on every protected endpoint.</div>
+        <span class="tech-tag">Streamlit session_state</span><span class="tech-tag">JWT</span>
+      </div>
+    </div>
+  </div>
+
+  
+  <h2>5. Creating a New Incident — Complete Execution Sequence</h2>
+
+  <div class="callout">This is the core flow. Every numbered step below corresponds to actual code execution in order.</div>
+
+  <h3>Phase 1 — User Submits Issue (Frontend)</h3>
+  <div class="flow">
+    <div class="step">
+      <div class="step-num num-blue">1</div>
+      <div class="step-body">
+        <strong>User types issue text in Streamlit text area and clicks "Start Troubleshooting"</strong>
+        <div class="detail"><code>frontend/_pages/new_incident.py → _show_incident_form()</code> calls <code>frontend/utils/api.py → create_incident(token, query)</code> which sends <code>POST /incidents</code> with the query in the body.</div>
+        <span class="tech-tag">Streamlit</span><span class="tech-tag">httpx POST</span>
+      </div>
+    </div>
+  </div>
+
+  <h3>Phase 2 — FastAPI Receives the Request</h3>
+  <div class="flow">
+    <div class="step">
+      <div class="step-num num-blue">2</div>
+      <div class="step-body">
+        <strong>backend/api/incidents.py receives POST /incidents</strong>
+        <div class="detail">JWT is validated via <code>backend/api/deps.py → get_current_user()</code>. Pydantic validates the request body (<code>IncidentCreate</code> schema). Calls <code>backend/services/incident_service.py → create_new_incident(db, user_id, query)</code>.</div>
+        <span class="tech-tag">FastAPI</span><span class="tech-tag">Pydantic</span><span class="tech-tag">JWT validation</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-blue">3</div>
+      <div class="step-body">
+        <strong>Incident skeleton written to SQLite immediately</strong>
+        <div class="detail"><code>incident_service.py</code> generates two UUIDs: <code>incident_id</code> (business key) and <code>thread_id</code> (LangGraph session key). Creates an <code>Incident</code> ORM object with <code>status=IN_PROGRESS</code> and persists it via <code>repository.create_incident()</code>. This happens <em>before</em> the AI runs — so the record always exists even if the LLM fails.</div>
+        <span class="tech-tag">SQLAlchemy</span><span class="tech-tag">UUID</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-blue">4</div>
+      <div class="step-body">
+        <strong>Initial LangGraph state is built</strong>
+        <div class="detail"><code>backend/services/memory_service.py → build_initial_state()</code> creates a <code>IncidentState</code> TypedDict with 28 fields all set to their zero-values: empty lists, empty strings, <code>user_resolved=None</code>, <code>diagnostic_round=0</code>, <code>max_diagnostic_rounds=3</code>, etc.</div>
+        <span class="tech-tag">LangGraph IncidentState</span>
+      </div>
+    </div>
+  </div>
+
+  <h3>Phase 3 — LangGraph Workflow Runs</h3>
+
+  <div class="callout orange"><strong>How LangGraph works here:</strong> The workflow is a compiled <code>StateGraph</code> with MemorySaver checkpointing. <code>workflow.stream(initial_state, config)</code> runs nodes one at a time, yielding events. The service layer accumulates each node's output into state. When a node sets <code>awaiting_user_input=True</code>, the routing function returns <code>"__end__"</code> and streaming stops — the graph is paused mid-run. State is checkpointed in memory AND persisted to SQLite.</div>
+
+  <div class="flow">
+    <div class="step">
+      <div class="step-num num-orange">5</div>
+      <div class="step-body">
+        <strong>NODE: rag — RAG Retrieval</strong>
+        <div class="detail"><code>backend/graph/nodes.py → rag_node()</code> calls <code>backend/rag/retriever.py → retrieve_documents(query, k=6)</code>. This calls <code>ChromaDB.similarity_search()</code> — computes the embedding of the query (via OpenAI or local model) and finds the 6 most similar vectors in <code>artifacts/chroma_db/</code>. Returns documents as a formatted context string. Stored in <code>state["context"]</code> and <code>state["retrieved_documents"]</code>.</div>
+        <span class="tech-tag">ChromaDB</span><span class="tech-tag">langchain-chroma</span><span class="tech-tag">OpenAI Embeddings</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-purple">6</div>
+      <div class="step-body">
+        <strong>NODE: l1_resolution — CrewAI L1 Crew</strong>
+        <div class="detail"><code>l1_resolution_node()</code> in <code>nodes.py</code> calls <code>backend/crews/l1_crew.py → run_l1_crew()</code>.<br />
+        Inside the crew: a <code>crewai.Agent</code> is created with <code>role="Level 1 IT Support Specialist"</code>, backstory from <code>L1_SYSTEM_PROMPT</code>. A <code>crewai.Task</code> is created with the user query + RAG context as description. A <code>Crew(agents=[agent], tasks=[task], process=Process.sequential)</code> is kicked off via <code>crew.kickoff(inputs=...)</code>.<br />
+        CrewAI internally calls the LLM (GPT-4o-mini or local Ollama). The raw string output is JSON-parsed. State is updated with <code>l1_resolution={root_cause_hypothesis, confidence, resolution_steps, summary}</code>.<br />
+        Node then sets <code>awaiting_user_input=True</code>, <code>user_input_type="verification"</code>. A formatted message with numbered steps is appended to <code>conversation_history</code>.</div>
+        <span class="tech-tag">CrewAI</span><span class="tech-tag">OpenAI GPT-4o-mini</span><span class="tech-tag">LangGraph node</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-orange">7</div>
+      <div class="step-body">
+        <strong>Routing: route_after_l1_verification() → returns "__end__"</strong>
+        <div class="detail"><code>backend/graph/routing.py</code> checks <code>state["user_resolved"]</code>. It is <code>None</code> (user hasn't answered yet) so returns <code>"__end__"</code>. The LangGraph streaming loop exits. The workflow is <em>paused</em>, not terminated.</div>
+        <span class="tech-tag">LangGraph conditional edge</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-blue">8</div>
+      <div class="step-body">
+        <strong>State persisted to SQLite + response returned to Frontend</strong>
+        <div class="detail"><code>incident_service.py → _persist_state_to_db()</code> calls <code>repository.update_incident()</code> with all state fields serialised to JSON columns. The full state dict is serialised and returned as JSON from the FastAPI endpoint. Streamlit stores it in <code>st.session_state["workflow_state"]</code> and re-renders the page showing the L1 steps + YES/NO buttons.</div>
+        <span class="tech-tag">SQLAlchemy JSON columns</span><span class="tech-tag">FastAPI response</span>
+      </div>
+    </div>
+  </div>
+
+  
+  <h2>6. Resuming an Incident (User Answers)</h2>
+
+  <div class="callout green">Every time the user clicks YES/NO or submits a diagnostic answer, this full sequence executes.</div>
+
+  <div class="flow">
+    <div class="step">
+      <div class="step-num num-green">1</div>
+      <div class="step-body">
+        <strong>Frontend sends POST /incidents/{thread_id}/resume</strong>
+        <div class="detail">Body: <code>{"user_input": "No, not resolved.", "input_type": "verification_no"}</code>. Streamlit calls <code>api.resume_incident()</code> which hits <code>backend/api/incidents.py</code>.</div>
+        <span class="tech-tag">httpx</span><span class="tech-tag">FastAPI</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-green">2</div>
+      <div class="step-body">
+        <strong>incident_service.resume_incident() — State restoration</strong>
+        <div class="detail">Tries to read the state from LangGraph's <code>MemorySaver</code> (in-memory checkpoint). If the backend restarted and MemorySaver is empty, it falls back to <code>memory_service.restore_state_from_db()</code> which reconstructs the full state from the SQLite row — making the system restart-safe.</div>
+        <span class="tech-tag">LangGraph MemorySaver</span><span class="tech-tag">SQLite fallback</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-green">3</div>
+      <div class="step-body">
+        <strong>User input applied to state</strong>
+        <div class="detail">For <code>verification_yes/no</code>: <code>memory_service.apply_user_verification()</code> inspects which resolution level is currently pending (L3 → L2 → L1 priority) and sets the correct flag: <code>l3_resolved</code>, <code>l2_resolved</code>, or <code>user_resolved</code>.<br />
+        For <code>diagnostic</code>: <code>apply_diagnostic_answer()</code> finds the last unanswered <code>diagnostic_questions</code> entry and fills its <code>answer</code> field, appends to <code>diagnostic_answers</code>.</div>
+        <span class="tech-tag">memory_service.py</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-green">4</div>
+      <div class="step-body">
+        <strong>workflow.update_state() pushes answer back into the graph</strong>
+        <div class="detail">The updated state is injected into the MemorySaver checkpoint via <code>workflow.update_state(config, state, as_node=last_node)</code>. This tells LangGraph: "pretend this node just completed with this state." The graph is now ready to continue from the next conditional edge.</div>
+        <span class="tech-tag">LangGraph update_state()</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-green">5</div>
+      <div class="step-body">
+        <strong>workflow.stream(None, config) — continues from checkpoint</strong>
+        <div class="detail">Passing <code>None</code> as input means "don't restart, read from the checkpoint." LangGraph re-evaluates the routing edge with the updated state. If <code>user_resolved=False</code> → routes to <code>diagnostics</code> node. Loop continues until the next <code>awaiting_user_input=True</code> or until <code>status=RESOLVED/ESCALATED</code>.</div>
+        <span class="tech-tag">LangGraph stream(None)</span>
+      </div>
+    </div>
+  </div>
+
+  
+  <h2>7. Complete Node-by-Node Execution Map</h2>
+
+  <p>Each row below shows what executes inside each LangGraph node, what tech is used, and what gets written to state.</p>
+
+  <table>
+    <thead><tr><th>Node</th><th>File</th><th>What executes</th><th>State written</th><th>Tech</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>rag</code></td>
+        <td>nodes.py → retriever.py</td>
+        <td>Embeds user query, runs ChromaDB similarity search (k=6), formats context string</td>
+        <td>retrieved_documents, context</td>
+        <td>ChromaDB, OpenAI/HF embeddings</td>
+      </tr>
+      <tr>
+        <td><code>l1_resolution</code></td>
+        <td>nodes.py → l1_crew.py</td>
+        <td>CrewAI L1 Agent + Task kicked off with query + RAG context. LLM generates basic steps as JSON. Sets awaiting_user_input=True.</td>
+        <td>l1_resolution, conversation_history, awaiting_user_input=True</td>
+        <td>CrewAI, OpenAI GPT-4o-mini</td>
+      </tr>
+      <tr>
+        <td><code>diagnostics</code></td>
+        <td>nodes.py</td>
+        <td>LLM bound with TOOLS via llm.bind_tools(). Generates one diagnostic question (deduped). If LLM emits tool_calls → routes to tools node. Otherwise stores question in state, sets awaiting_user_input=True.</td>
+        <td>diagnostic_questions, diagnostic_round, awaiting_user_input=True or _pending_tool_calls</td>
+        <td>LangChain bind_tools(), LangGraph ToolNode</td>
+      </tr>
+      <tr>
+        <td><code>tools</code></td>
+        <td>graph/tools.py → ToolNode</td>
+        <td>LangGraph ToolNode executes whichever @tool function the LLM called (rag_search, db_lookup, escalation, diagnostics_store, handoff_creator). Returns result to state. Routes back to diagnostics.</td>
+        <td>Tool-specific side effects (DB updates, RAG results)</td>
+        <td>LangGraph ToolNode, @tool decorators</td>
+      </tr>
+      <tr>
+        <td><code>routing_decision</code></td>
+        <td>nodes.py → prompts.py</td>
+        <td>LLM decides: L2, MORE_DIAGNOSTICS, or HUMAN_HANDOFF based on all collected Q&amp;A and round count.</td>
+        <td>routing_decision, routing_confidence, routing_reason, missing_information</td>
+        <td>OpenAI GPT-4o-mini (raw LLM call)</td>
+      </tr>
+      <tr>
+        <td><code>l2_resolution</code></td>
+        <td>nodes.py → l2_crew.py</td>
+        <td>CrewAI L2 Agent with all diagnostic Q&amp;A context. Produces specialist root-cause analysis + targeted steps. Sets awaiting_user_input=True.</td>
+        <td>l2_analysis, awaiting_user_input=True</td>
+        <td>CrewAI, OpenAI GPT-4o-mini</td>
+      </tr>
+      <tr>
+        <td><code>l3_resolution</code></td>
+        <td>nodes.py → l3_crew.py</td>
+        <td>CrewAI L3 Agent with full L1+diagnostics+L2 context. Expert root-cause analysis, advanced diagnostics, recommended actions. May set human_handoff_required=true.</td>
+        <td>l3_analysis, awaiting_user_input=True</td>
+        <td>CrewAI, OpenAI GPT-4o-mini</td>
+      </tr>
+      <tr>
+        <td><code>human_handoff</code></td>
+        <td>nodes.py</td>
+        <td>Builds full escalation summary from all state. Sets status=ESCALATED, human_handoff=True, writes final display message.</td>
+        <td>human_handoff=True, status=ESCALATED, final_response</td>
+        <td>Pure Python string formatting</td>
+      </tr>
+      <tr>
+        <td><code>generate_final_response</code></td>
+        <td>nodes.py</td>
+        <td>Determines which level resolved (L1/L2/L3). Writes success message. Sets status=RESOLVED.</td>
+        <td>final_response, status=RESOLVED, resolution_level</td>
+        <td>Pure Python</td>
+      </tr>
+      <tr>
+        <td><code>persist_incident</code></td>
+        <td>nodes.py → repository.py</td>
+        <td>Updates SQLite incident row with all final state fields. If human_handoff=True and no HumanHandoff row exists, creates one with full L1/diag/L2/L3 summaries for the admin queue.</td>
+        <td>(writes to DB, no state change)</td>
+        <td>SQLAlchemy, SQLite</td>
+      </tr>
+    </tbody>
+  </table>
+
+  
+  <h2>8. Full Routing Decision Tree</h2>
+
+  <pre>START
+  └─ rag ──────────────────────────────────────► l1_resolution
+                                                       │
+                              ┌────────────────────────┤
+                              │  route_after_l1_verification()
+                              │
+                    user_resolved=True ──────────► generate_final_response ──► persist ──► END (RESOLVED L1)
+                    user_resolved=False ─────────► diagnostics
+                    user_resolved=None ──────────► __end__ (PAUSED — await answer)
+                              │
+                         diagnostics
+                              │  route_after_diagnostics()
+                              │
+                    _pending_tool_calls ─────────► tools ──► diagnostics (loop)
+                    no tool calls ───────────────► routing_decision
+                              │
+                              │  route_after_routing_decision()
+                              │
+                    L2 ──────────────────────────► l2_resolution
+                    MORE_DIAGNOSTICS ────────────► diagnostics (if round &lt; max)
+                    MORE_DIAGNOSTICS (max hit) ──► l2_resolution
+                    HUMAN_HANDOFF ───────────────► human_handoff
+                              │
+                         l2_resolution
+                              │  route_after_l2_verification()
+                              │
+                    l2_resolved=True ────────────► generate_final_response ──► persist ──► END (RESOLVED L2)
+                    l2_resolved=False ───────────► l3_resolution
+                    l2_resolved=None ────────────► __end__ (PAUSED)
+                              │
+                         l3_resolution
+                              │  route_after_l3_verification()
+                              │
+                    l3_resolved=True ────────────► generate_final_response ──► persist ──► END (RESOLVED L3)
+                    l3_resolved=False ───────────► human_handoff ──► persist ──► END (ESCALATED)
+                    l3_resolved=None ────────────► __end__ (PAUSED)</pre>
+
+  
+  <h2>9. MCP Server — Model Context Protocol</h2>
+
+  <div class="callout purple"><strong>Why MCP?</strong> The Model Context Protocol provides a standardised HTTP interface for exposing domain tools. LangGraph nodes can call these tools via <code>MCPClient</code> without knowing implementation details — making tools swappable and independently testable.</div>
+
+  <table>
+    <thead><tr><th>Tool</th><th>HTTP</th><th>What it does</th><th>Calls</th></tr></thead>
+    <tbody>
+      <tr><td><code>search_knowledge_base</code></td><td>POST /mcp/tools/call</td><td>Semantic search of ChromaDB with a query string. Returns top-k ITSM documents + formatted context.</td><td>retriever.retrieve_documents()</td></tr>
+      <tr><td><code>create_incident</code></td><td>POST /mcp/tools/call</td><td>Creates a new Incident row in SQLite. Requires user_id, query, incident_id, thread_id.</td><td>SQLAlchemy Incident model</td></tr>
+      <tr><td><code>get_incident_status</code></td><td>POST /mcp/tools/call</td><td>Fetches status, resolution_level, routing_decision, diagnostic_round for an incident UUID.</td><td>repository.get_incident_by_id()</td></tr>
+      <tr><td><code>escalate_incident</code></td><td>POST /mcp/tools/call</td><td>Sets an incident to ESCALATED with a reason. Sets human_handoff=True.</td><td>repository.update_incident()</td></tr>
+      <tr><td><code>list_handoffs</code></td><td>POST /mcp/tools/call</td><td>Returns pending or resolved human handoff records. Limit param supported.</td><td>repository.get_handoffs()</td></tr>
+    </tbody>
+  </table>
+
+  <p>The same tools are reachable at:</p>
+  <pre>Port 8000 (integrated):  GET  http://127.0.0.1:8000/mcp/tools/list
+                          POST http://127.0.0.1:8000/mcp/tools/call
+Port 8001 (standalone):   GET  http://127.0.0.1:8001/tools/list
+                          POST http://127.0.0.1:8001/tools/call</pre>
+
+  
+  <h2>10. A2A Protocol — Agent-to-Agent Communication</h2>
+
+  <div class="callout purple"><strong>Why A2A?</strong> Google's Agent-to-Agent protocol gives each AI agent a machine-readable <code>AgentCard</code> descriptor. Other agents can discover capabilities and formally delegate tasks rather than calling functions directly — enabling future agent mesh architectures.</div>
+
+  <table>
+    <thead><tr><th>Endpoint</th><th>Method</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td>/agents</td><td>GET</td><td>Lists all 3 AgentCards (l1_agent, l2_agent, l3_agent) for discovery</td></tr>
+      <tr><td>/agents/{id}</td><td>GET</td><td>Returns a single AgentCard: id, name, description, url, skills, capabilities</td></tr>
+      <tr><td>/agents/{id}/tasks</td><td>POST</td><td>Receives a TaskRequest (id, agent_id, input, context dict), dispatches to the correct CrewAI crew, returns TaskResponse (status, output)</td></tr>
+    </tbody>
+  </table>
+
+  <p>When an A2A task is submitted to <code>/agents/l2_agent/tasks</code>, the flow is:</p>
+  <pre>TaskRequest arrives → a2a/router.py → _dispatch_to_crew("l2_agent", task)
+                    → crews/l2_crew.py → run_l2_crew(context)
+                    → CrewAI L2 Agent + Task → LLM → JSON output
+                    → TaskResponse{status:"completed", output:{root_cause_analysis, ...}}</pre>
+
+  
+  <h2>11. LangGraph Tool Nodes</h2>
+
+  <div class="callout orange"><strong>Why Tool Nodes?</strong> Binding tools to the LLM via <code>llm.bind_tools()</code> lets the diagnostics LLM decide at runtime whether it needs more information (e.g. a RAG search or a DB lookup) before asking the next question. This is a ReAct-style reasoning loop inside a single workflow node.</div>
+
+  <table>
+    <thead><tr><th>@tool function</th><th>Signature</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td>rag_search_tool</td><td>query: str, k: int = 5</td><td>Calls retrieve_documents(), returns formatted context string</td></tr>
+      <tr><td>incident_db_lookup_tool</td><td>incident_id: str</td><td>Fetches incident from SQLite, returns JSON string of key fields</td></tr>
+      <tr><td>escalation_trigger_tool</td><td>incident_id: str, reason: str</td><td>Sets incident to ESCALATED in DB, returns confirmation</td></tr>
+      <tr><td>diagnostics_store_tool</td><td>incident_id, question, answer: str</td><td>Appends a Q&amp;A pair to incident's diagnostic_questions/answers lists in DB</td></tr>
+      <tr><td>handoff_creator_tool</td><td>incident_id, summary, reason: str</td><td>Creates HumanHandoff record in DB, returns handoff ID</td></tr>
+    </tbody>
+  </table>
+
+  <p>The tool-calling loop in the workflow:</p>
+  <pre>diagnostics node
+  └─ llm.bind_tools(TOOLS).invoke(messages)
+       ├─ No tool_calls emitted → parse JSON question → ask user (normal path)
+       └─ tool_calls emitted  → set _pending_tool_calls in state
+                               → route_after_diagnostics() returns "tools"
+                               → ToolNode executes the tool
+                               → edge: tools → diagnostics (loop back)
+                               → diagnostics node re-runs with tool result in context</pre>
+
+  
+  <h2>12. Admin Workflow</h2>
+
+  <div class="flow">
+    <div class="step">
+      <div class="step-num num-red">1</div>
+      <div class="step-body">
+        <strong>Admin logs in — role="admin" in JWT claim</strong>
+        <div class="detail">Streamlit routes to <code>frontend/_pages/admin_dashboard.py</code> which calls <code>GET /admin/dashboard</code>. FastAPI checks <code>role == "admin"</code> before serving the response.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-red">2</div>
+      <div class="step-body">
+        <strong>Admin views Human Handoff queue</strong>
+        <div class="detail"><code>GET /admin/handoffs</code> → <code>repository.get_handoffs(resolved=False)</code>. Returns all unresolved escalations. Each entry contains L1 summary, all diagnostic Q&amp;A, L2 summary, L3 summary, AI confidence score, and escalation reason — everything the human needs to continue.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-red">3</div>
+      <div class="step-body">
+        <strong>Admin takes ownership and resolves</strong>
+        <div class="detail"><code>POST /admin/incidents/{id}/take-ownership</code> sets <code>assigned_to=admin_user_id</code>. <code>POST /admin/incidents/{id}/resolve</code> with agent notes sets <code>resolved_by_agent=True</code>, <code>resolved_at=now()</code>.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num num-red">4</div>
+      <div class="step-body">
+        <strong>Admin triggers DeepEval evaluation</strong>
+        <div class="detail"><code>POST /admin/evaluations/run</code> loads <code>evaluation/dataset.json</code> (11 ITSM test cases), runs 5 metrics (Faithfulness, Answer Relevancy, Contextual Relevancy, Contextual Precision, Contextual Recall) via DeepEval, stores per-metric scores in the <code>evaluations</code> table grouped by <code>run_id</code>.</div>
+        <span class="tech-tag">DeepEval</span><span class="tech-tag">SQLAlchemy</span>
+      </div>
+    </div>
+  </div>
+
+  
+  <h2>13. Database Schema Summary</h2>
+
+  <table>
+    <thead><tr><th>Table</th><th>Key Columns</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>users</code></td><td>id, username, email, password_hash, role, is_active</td><td>Stores all users and admins. Role gates API access.</td></tr>
+      <tr><td><code>incidents</code></td><td>incident_id (UUID), thread_id (UUID), user_id (FK), user_query, l1_resolution (JSON), diagnostic_questions (JSON), diagnostic_answers (JSON), routing_decision, l2_analysis (JSON), l3_analysis (JSON), human_handoff, status, resolution_level, conversation_history (JSON)</td><td>Full persistent state of every incident. All LangGraph state fields are mapped to columns. Enables cross-restart session resumption.</td></tr>
+      <tr><td><code>human_handoffs</code></td><td>incident_id (FK), issue_summary, escalation_reason, ai_confidence, l1_summary, diagnostics_summary, l2_summary, l3_summary, assigned_to (FK), resolved_by_agent</td><td>Admin queue. Created when an incident reaches HUMAN_HANDOFF. Contains full AI investigation context.</td></tr>
+      <tr><td><code>evaluations</code></td><td>test_case_id, faithfulness, answer_relevancy, contextual_relevancy, contextual_precision, contextual_recall, overall_score, run_id</td><td>RAG quality metrics per evaluation run. Grouped by run_id for trend analysis.</td></tr>
+    </tbody>
+  </table>
+
+  
+  <h2>14. Technology Map — What Is Used Where and Why</h2>
+
+  <table>
+    <thead><tr><th>Technology</th><th>Where Used</th><th>Why This Choice</th></tr></thead>
+    <tbody>
+      <tr><td><strong>FastAPI</strong></td><td>backend/api/, backend/mcp_server/, backend/a2a/</td><td>Async-native, Pydantic validation built-in, auto-generates OpenAPI docs. Supports both routers and sub-apps for the MCP integration.</td></tr>
+      <tr><td><strong>LangGraph</strong></td><td>backend/graph/workflow.py, nodes.py, routing.py</td><td>State-machine workflow orchestrator. Handles node routing, conditional edges, MemorySaver checkpointing, and update_state() for resuming mid-workflow. The only orchestrator that supports paused-and-resumed multi-turn AI conversations.</td></tr>
+      <tr><td><strong>CrewAI</strong></td><td>backend/crews/ (l1, l2, l3)</td><td>Wraps LLM calls in a structured Agent + Task + Crew abstraction. Each agent has a role, goal, and backstory — producing more consistent, role-specific reasoning than raw prompt calls. LangGraph handles routing; CrewAI handles reasoning.</td></tr>
+      <tr><td><strong>MCP (Model Context Protocol)</strong></td><td>backend/mcp_server/</td><td>Standardised tool exposure. Tools are discoverable via /tools/list, callable via /tools/call. Makes domain operations (RAG search, DB lookup, escalation) accessible to any MCP-compatible client without code coupling.</td></tr>
+      <tr><td><strong>A2A (Agent-to-Agent)</strong></td><td>backend/a2a/</td><td>Google's protocol for agent discovery and formal task delegation. AgentCards let other systems discover what each agent can do. Task requests carry full context; task responses confirm completion — enabling future multi-agent orchestration.</td></tr>
+      <tr><td><strong>LangGraph ToolNode</strong></td><td>backend/graph/tools.py, workflow.py</td><td>Enables the diagnostics agent to call tools mid-reasoning (ReAct pattern). The LLM decides whether it needs more data before asking a question. Tools are bound via llm.bind_tools() — standard LangChain tool-calling interface.</td></tr>
+      <tr><td><strong>ChromaDB + langchain-chroma</strong></td><td>backend/rag/vectorstore.py</td><td>Persistent vector database. Stores 50k+ embeddings on disk. Similarity search returns the most relevant ITSM historical records to ground LLM responses (RAG pattern).</td></tr>
+      <tr><td><strong>OpenAI GPT-4o-mini</strong></td><td>All LLM calls (nodes, crews)</td><td>Primary LLM. Good balance of speed, cost, and JSON output reliability. Falls back to local Ollama/llama3.2 if no API key is set.</td></tr>
+      <tr><td><strong>SQLAlchemy + SQLite</strong></td><td>backend/database/</td><td>ORM for all persistence. SQLite chosen for zero-infrastructure setup. JSON columns store variable-length LangGraph state (lists of questions, conversation history). Enables cross-restart state restoration when MemorySaver is cleared.</td></tr>
+      <tr><td><strong>JWT + bcrypt</strong></td><td>backend/services/auth_service.py, backend/api/deps.py</td><td>Stateless authentication. bcrypt with 12 rounds for secure password hashing. JWT carries user_id and role — no session storage needed on the server.</td></tr>
+      <tr><td><strong>Streamlit</strong></td><td>frontend/</td><td>Rapid prototyping UI framework. Session-state-based navigation. Renders the ChatGPT-style conversation interface with YES/NO buttons and diagnostic text inputs without writing JavaScript.</td></tr>
+      <tr><td><strong>DeepEval</strong></td><td>evaluation/</td><td>RAG quality evaluation framework. Measures 5 metrics (Faithfulness, Answer Relevancy, Contextual Relevancy, Contextual Precision, Contextual Recall) to verify the RAG pipeline quality over time.</td></tr>
+      <tr><td><strong>Pydantic v2</strong></td><td>backend/api/schemas.py, backend/a2a/schemas.py</td><td>Request/response validation everywhere. A2A AgentCard, TaskRequest, TaskResponse are all Pydantic models ensuring type safety at API boundaries.</td></tr>
+    </tbody>
+  </table>
+
+  
+  <h2>15. State Object — What Travels Through the Workflow</h2>
+  <p>The <code>IncidentState</code> TypedDict (defined in <code>backend/graph/state.py</code>) is the single shared object that every node reads from and writes to. It has 30 fields:</p>
+
+  <div class="arch-grid">
+    <div class="arch-box">
+      <h4 style="color:#1d4ed8;margin-top:0;margin-bottom:8px">Core Identifiers</h4>
+      <ul>
+        <li>query — original user text</li>
+        <li>user_id — authenticated user</li>
+        <li>incident_id — SQLite UUID key</li>
+        <li>thread_id — LangGraph checkpoint key</li>
+      </ul>
+    </div>
+    <div class="arch-box">
+      <h4 style="color:#15803d;margin-top:0;margin-bottom:8px">RAG Data</h4>
+      <ul>
+        <li>retrieved_documents — top-6 ITSM records</li>
+        <li>context — formatted string for LLM prompt</li>
+      </ul>
+    </div>
+    <div class="arch-box">
+      <h4 style="color:#c2410c;margin-top:0;margin-bottom:8px">Conversation</h4>
+      <ul>
+        <li>conversation_history — accumulated via operator.add (LangGraph reducer)</li>
+        <li>final_response — formatted closing message</li>
+      </ul>
+    </div>
+    <div class="arch-box">
+      <h4 style="color:#7e22ce;margin-top:0;margin-bottom:8px">L1 / L2 / L3 States</h4>
+      <ul>
+        <li>l1_resolution — {steps, hypothesis, confidence}</li>
+        <li>user_resolved — None | True | False</li>
+        <li>l2_analysis — {root_cause_analysis, steps}</li>
+        <li>l2_resolved — None | True | False</li>
+        <li>l3_analysis — {root_cause, recommended_actions}</li>
+        <li>l3_resolved — None | True | False</li>
+      </ul>
+    </div>
+    <div class="arch-box">
+      <h4 style="color:#0f766e;margin-top:0;margin-bottom:8px">Diagnostics</h4>
+      <ul>
+        <li>diagnostic_questions — [{id, question, answer}]</li>
+        <li>diagnostic_answers — [{id, answer}]</li>
+        <li>asked_questions — dedup list of IDs</li>
+        <li>diagnostic_round — current round number</li>
+        <li>max_diagnostic_rounds — 3</li>
+      </ul>
+    </div>
+    <div class="arch-box">
+      <h4 style="color:#991b1b;margin-top:0;margin-bottom:8px">Control &amp; Status</h4>
+      <ul>
+        <li>routing_decision — L2 | MORE_DIAGNOSTICS | HUMAN_HANDOFF</li>
+        <li>awaiting_user_input — pauses the workflow</li>
+        <li>user_input_type — verification | diagnostic | none</li>
+        <li>status — IN_PROGRESS | RESOLVED | ESCALATED</li>
+        <li>resolution_level — L1 | L2 | L3 | HUMAN_HANDOFF</li>
+        <li>human_handoff — bool flag</li>
+        <li>_pending_tool_calls — signals ToolNode routing</li>
+      </ul>
+    </div>
+  </div>
+
+<footer>Made with IBM Bob</footer>
+</div>
+</body>
+</html>

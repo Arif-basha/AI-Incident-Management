@@ -165,6 +165,7 @@ class DashboardStats(BaseModel):
 class HandoffResponse(BaseModel):
     id: int
     incident_id: int
+    incident_uuid: Optional[str] = None
     user_id: int
     username: Optional[str] = None
     issue_summary: str

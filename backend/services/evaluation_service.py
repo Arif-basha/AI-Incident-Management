@@ -56,16 +56,23 @@ def run_evaluation(db: Session, created_by: Optional[int] = None) -> Dict[str, A
         from deepeval.test_case import LLMTestCase
 
         # Configure LLM for DeepEval
-        if settings.openai_api_key:
-            import os
+        import os
+        eval_model = settings.llm_model
+        if settings.anthropic_api_key:
+            from deepeval.models import AnthropicModel
+            settings.export_anthropic_env()
+            eval_model = AnthropicModel(
+                model=settings.llm_model, api_key=settings.anthropic_api_key
+            )
+        elif settings.openai_api_key:
             os.environ["OPENAI_API_KEY"] = settings.openai_api_key
 
         metrics = [
-            FaithfulnessMetric(threshold=0.5, model=settings.llm_model),
-            AnswerRelevancyMetric(threshold=0.5, model=settings.llm_model),
-            ContextualRelevancyMetric(threshold=0.5, model=settings.llm_model),
-            ContextualPrecisionMetric(threshold=0.5, model=settings.llm_model),
-            ContextualRecallMetric(threshold=0.5, model=settings.llm_model),
+            FaithfulnessMetric(threshold=0.5, model=eval_model),
+            AnswerRelevancyMetric(threshold=0.5, model=eval_model),
+            ContextualRelevancyMetric(threshold=0.5, model=eval_model),
+            ContextualPrecisionMetric(threshold=0.5, model=eval_model),
+            ContextualRecallMetric(threshold=0.5, model=eval_model),
         ]
 
         for item in dataset:

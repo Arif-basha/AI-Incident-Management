@@ -13,6 +13,7 @@ from backend.services.memory_service import (
     restore_state_from_db,
     apply_user_verification,
     apply_diagnostic_answer,
+    looks_resolved,
 )
 
 logger = logging.getLogger(__name__)
@@ -129,6 +130,10 @@ def resume_incident(
     if incident.status != "IN_PROGRESS":
         return restore_state_from_db(incident)
 
+    # Free-text "it's fixed" at any point counts as a YES
+    if input_type == "diagnostic" and looks_resolved(user_input):
+        input_type = "verification_yes"
+
     config = {"configurable": {"thread_id": thread_id}}
     workflow = _get_workflow()
 
@@ -147,16 +152,28 @@ def resume_incident(
         logger.debug("Restored state from DB (MemorySaver error)")
 
     # ── Step 2: Apply user input ──────────────────────────────────────────────
+    prior_node = state.get("current_node", "l1_resolution")
     if input_type in ("verification_yes", "verification_no"):
         resolved = input_type == "verification_yes"
         state = apply_user_verification(state, resolved)
+        if resolved:
+            # Resolved at any point: close the incident now, no further AI response.
+            from backend.graph.nodes import generate_final_response_node
+            out = generate_final_response_node(state)
+            for k, v in out.items():
+                if k == "conversation_history":
+                    state["conversation_history"] = state.get("conversation_history", []) + v
+                else:
+                    state[k] = v
+            _persist_state_to_db(db, incident.incident_id, state)
+            return state
     elif input_type == "diagnostic":
         state = apply_diagnostic_answer(state, user_input)
 
     # ── Step 3: Push updated state into checkpointer ─────────────────────────
     # update_state() with as_node=the-last-completed-node makes the graph
     # continue from the routing edge that was previously pending.
-    last_node = state.get("current_node", "l1_resolution")
+    last_node = prior_node
     # Map persisted/display node names back to real graph node names
     node_map = {
         "l1_resolution": "l1_resolution",

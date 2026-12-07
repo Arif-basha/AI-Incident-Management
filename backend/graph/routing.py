@@ -28,8 +28,16 @@ def route_after_l1_verification(state: IncidentState) -> str:
 
 
 def route_after_diagnostics(state: IncidentState) -> str:
-    """Route after receiving diagnostic answers."""
-    return "routing_decision"
+    """
+    Ask all diagnostic questions one by one. L2 is only invoked once every
+    question has been answered, so it sees the full Q&A (not one answer at a time).
+    """
+    if state.get("awaiting_user_input"):
+        return "__end__"  # question just asked - wait for the user
+    total = state.get("max_diagnostic_rounds", 5)
+    if len(state.get("diagnostic_answers", [])) < total:
+        return "diagnostics"
+    return "l2_resolution"
 
 
 def route_after_routing_decision(state: IncidentState) -> str:

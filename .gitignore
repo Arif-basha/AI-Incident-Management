@@ -2,6 +2,9 @@
 .venv/
 venv/
 env/
+.pytest_cache/
+.deepeval/
+test_chroma_temp/
 
 # Python
 __pycache__/
@@ -17,6 +20,8 @@ __pycache__/
 *.db
 *.sqlite
 *.sqlite3
+*.db-shm
+*.db-wal
 
 # ChromaDB
 artifacts/chroma_db/
@@ -34,3 +39,9 @@ artifacts/chroma_db/
 # OS
 .DS_Store
 Thumbs.db
+# Next.js frontend
+web/node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
+web/*.tsbuildinfo

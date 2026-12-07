@@ -1,0 +1,433 @@
+
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Incident Management — Architecture</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.6; background: #fff; color: #1f2328; padding: 36px 28px 60px; max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { color: #57606a; font-size: 13px; margin-bottom: 32px; }
+  h2 { font-size: 15px; font-weight: 700; margin: 28px 0 10px; color: #1f2328; display: flex; align-items: center; gap: 8px; }
+  h2 .num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; font-weight: 700; color: #fff; flex-shrink: 0; }
+  h3 { font-size: 13px; font-weight: 600; margin: 14px 0 6px; color: #3b82d4; }
+
+  /* ── Big flow diagram ─────────────────────── */
+  .flow-wrap { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 8px; padding: 24px 20px; margin-bottom: 8px; overflow-x: auto; }
+  .flow { display: flex; flex-direction: column; gap: 0; min-width: 560px; }
+  .flow-row { display: flex; align-items: flex-start; gap: 0; }
+  .flow-col { display: flex; flex-direction: column; align-items: center; gap: 0; }
+  .box { border: 1px solid #d0d7de; border-radius: 6px; padding: 7px 14px; font-size: 12px; font-weight: 600; text-align: center; white-space: nowrap; }
+  .box-blue  { background: #dbeafe; border-color: #93c5fd; color: #1d4ed8; }
+  .box-green { background: #dcfce7; border-color: #86efac; color: #166534; }
+  .box-purple{ background: #ede9fe; border-color: #c4b5fd; color: #5b21b6; }
+  .box-orange{ background: #fff7ed; border-color: #fdba74; color: #9a3412; }
+  .box-teal  { background: #ccfbf1; border-color: #5eead4; color: #0f766e; }
+  .box-pink  { background: #fce7f3; border-color: #f9a8d4; color: #9d174d; }
+  .box-gray  { background: #f1f5f9; border-color: #cbd5e1; color: #475569; }
+  .box-red   { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+  .arrow-v { text-align: center; color: #94a3b8; font-size: 14px; line-height: 1.2; padding: 2px 0; }
+  .arrow-h { color: #94a3b8; font-size: 14px; padding: 6px 4px 0; align-self: flex-start; padding-top: 9px; }
+  .muted { font-size: 11px; color: #57606a; font-weight: 400; }
+
+  /* ── Section cards ───────────────────────── */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+  .card { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px 16px; }
+  .card-full { grid-column: 1 / -1; }
+  .tag { display: inline-block; background: #e5e7eb; color: #1f2328; font-size: 10px; font-weight: 600; border-radius: 4px; padding: 1px 6px; margin: 2px 2px 0 0; }
+  .tag-blue   { background: #dbeafe; color: #1d4ed8; }
+  .tag-green  { background: #dcfce7; color: #166534; }
+  .tag-purple { background: #ede9fe; color: #5b21b6; }
+  .tag-orange { background: #fff7ed; color: #9a3412; }
+  .tag-teal   { background: #ccfbf1; color: #0f766e; }
+  code { font-family: "SF Mono", Consolas, monospace; font-size: 11px; background: #f1f5f9; padding: 1px 5px; border-radius: 3px; }
+  pre { font-family: "SF Mono", Consolas, monospace; font-size: 11px; background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px 14px; overflow-x: auto; line-height: 1.7; color: #1f2328; }
+  ul { padding-left: 18px; margin-top: 4px; }
+  li { margin-bottom: 3px; font-size: 13px; color: #1f2328; }
+  .row2 { display: flex; gap: 14px; margin-bottom: 14px; }
+  .row2 .card { flex: 1; }
+  .sep { border: none; border-top: 1px solid #e5e7eb; margin: 28px 0; }
+  .label { font-size: 11px; font-weight: 600; color: #57606a; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+
+  /* ── MCP call chain ──────────────────────── */
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+  .chain-box { background: #fff; border: 1px solid #d0d7de; border-radius: 5px; padding: 4px 10px; font-size: 11px; font-weight: 600; color: #1f2328; white-space: nowrap; }
+  .chain-arrow { color: #94a3b8; font-size: 13px; }
+
+  /* ── Workflow nodes table ─────────────────── */
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+  th { text-align: left; font-size: 11px; font-weight: 600; color: #57606a; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; background: #f7f8fa; }
+  td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+
+  /* footer */
+  .footer { text-align: center; font-size: 12px; color: #8b949e; border-top: 1px solid #e5e7eb; padding-top: 16px; margin-top: 40px; }
+</style>
+</head>
+<body>
+
+<h1>🤖 AI Incident Management</h1>
+<p class="subtitle">System Architecture — FastAPI · LangGraph · MCP · A2A · CrewAI · Tools &amp; Agents</p>
+
+
+<h2><span class="num" style="background:#3b82d4">1</span> End-to-End Request Flow</h2>
+<div class="flow-wrap">
+  <div class="flow">
+
+    <div class="flow-row" style="justify-content:center">
+      <div class="flow-col">
+        <div class="box box-blue">Streamlit UI  <span class="muted">port 8501</span></div>
+        <div class="arrow-v">↓</div>
+        <div class="box box-blue">FastAPI  <span class="muted">port 8000</span></div>
+        <div class="arrow-v">↓</div>
+        <div class="box box-green">IncidentService</div>
+        <div class="arrow-v">↓</div>
+        <div class="box box-purple" style="padding:7px 24px">LangGraph Workflow <span class="muted">(orchestrator)</span></div>
+        <div class="arrow-v">↓</div>
+      </div>
+    </div>
+
+    
+    <div class="flow-row" style="justify-content:center;gap:10px;flex-wrap:wrap">
+      <div class="flow-col">
+        <div class="box box-teal">RAG Node</div>
+        <div class="arrow-v" style="font-size:11px">↓ MCP call</div>
+        <div class="box box-orange" style="font-size:11px">search_knowledge_base</div>
+        <div class="arrow-v" style="font-size:11px">↓</div>
+        <div class="box box-gray" style="font-size:11px">ChromaDB</div>
+      </div>
+      <div style="width:1px;background:#e5e7eb;align-self:stretch;margin:0 6px"></div>
+      <div class="flow-col">
+        <div class="box box-pink">L1 Node</div>
+        <div class="arrow-v" style="font-size:11px">↓ CrewAI</div>
+        <div class="box box-purple" style="font-size:11px">L1 Crew</div>
+        <div class="arrow-v" style="font-size:11px">↓ A2A</div>
+        <div class="box box-teal" style="font-size:11px">/agents/l1_agent</div>
+      </div>
+      <div style="width:1px;background:#e5e7eb;align-self:stretch;margin:0 6px"></div>
+      <div class="flow-col">
+        <div class="box box-pink">L2 Node</div>
+        <div class="arrow-v" style="font-size:11px">↓ CrewAI</div>
+        <div class="box box-purple" style="font-size:11px">L2 Crew</div>
+        <div class="arrow-v" style="font-size:11px">↓ A2A</div>
+        <div class="box box-teal" style="font-size:11px">/agents/l2_agent</div>
+      </div>
+      <div style="width:1px;background:#e5e7eb;align-self:stretch;margin:0 6px"></div>
+      <div class="flow-col">
+        <div class="box box-pink">L3 Node</div>
+        <div class="arrow-v" style="font-size:11px">↓ CrewAI</div>
+        <div class="box box-purple" style="font-size:11px">L3 Crew</div>
+        <div class="arrow-v" style="font-size:11px">↓ A2A</div>
+        <div class="box box-teal" style="font-size:11px">/agents/l3_agent</div>
+      </div>
+      <div style="width:1px;background:#e5e7eb;align-self:stretch;margin:0 6px"></div>
+      <div class="flow-col">
+        <div class="box box-red">Human Handoff</div>
+        <div class="arrow-v" style="font-size:11px">↓</div>
+        <div class="box box-gray" style="font-size:11px">SQLite</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<hr class="sep" />
+
+
+<h2><span class="num" style="background:#7c5cd8">2</span> Framework Roles</h2>
+<div class="grid">
+
+  <div class="card">
+    <div class="label">⚡ FastAPI</div>
+    <p style="font-size:12px;margin-bottom:6px">HTTP gateway — all routes, JWT auth, CORS, and router mounting.</p>
+    <span class="tag tag-blue">port 8000</span>
+    <span class="tag tag-blue">/auth</span>
+    <span class="tag tag-blue">/incidents</span>
+    <span class="tag tag-blue">/admin</span>
+    <span class="tag tag-blue">/mcp</span>
+    <span class="tag tag-blue">/agents</span>
+    <span class="tag tag-blue">/system/health</span>
+    <div style="margin-top:8px;font-size:11px;color:#57606a">Source: <code>backend/api/</code></div>
+  </div>
+
+  <div class="card">
+    <div class="label">🔀 LangGraph</div>
+    <p style="font-size:12px;margin-bottom:6px">Stateful workflow orchestrator — checkpointing, human-in-the-loop pause/resume, conditional routing.</p>
+    <span class="tag tag-purple">StateGraph</span>
+    <span class="tag tag-purple">MemorySaver</span>
+    <span class="tag tag-purple">12 nodes</span>
+    <span class="tag tag-purple">5 routing fns</span>
+    <div style="margin-top:8px;font-size:11px;color:#57606a">Source: <code>backend/graph/</code></div>
+  </div>
+
+  <div class="card">
+    <div class="label">🔌 MCP — Model Context Protocol</div>
+    <p style="font-size:12px;margin-bottom:6px"><strong>Single source of truth</strong> for all tool calls. Nodes call <code>MCPClient → POST /mcp/tools/call</code> — never RAG or DB directly.</p>
+    <span class="tag tag-orange">5 tools</span>
+    <span class="tag tag-orange">port 8001 standalone</span>
+    <span class="tag tag-orange">/mcp on port 8000</span>
+    <div style="margin-top:8px;font-size:11px;color:#57606a">Source: <code>backend/mcp_server/</code></div>
+  </div>
+
+  <div class="card">
+    <div class="label">🤝 A2A — Agent-to-Agent</div>
+    <p style="font-size:12px;margin-bottom:6px">Google's A2A protocol. Each tier (L1/L2/L3) has an <code>AgentCard</code>. Agents discover and delegate via structured <code>TaskRequest / TaskResponse</code>.</p>
+    <span class="tag tag-teal">3 AgentCards</span>
+    <span class="tag tag-teal">GET /agents</span>
+    <span class="tag tag-teal">POST /agents/{id}/tasks</span>
+    <div style="margin-top:8px;font-size:11px;color:#57606a">Source: <code>backend/a2a/</code></div>
+  </div>
+
+  <div class="card">
+    <div class="label">🤖 CrewAI</div>
+    <p style="font-size:12px;margin-bottom:6px">Reasoning layer only. Each tier has a dedicated single-agent <code>Crew</code> with an <code>Agent</code> (role, goal, backstory) and a <code>Task</code>.</p>
+    <span class="tag tag-pink">L1 Crew</span>
+    <span class="tag tag-pink">L2 Crew</span>
+    <span class="tag tag-pink">L3 Crew</span>
+    <span class="tag tag-pink">CrewAI.kickoff()</span>
+    <div style="margin-top:8px;font-size:11px;color:#57606a">Source: <code>backend/crews/</code></div>
+  </div>
+
+  <div class="card">
+    <div class="label">🛠️ Tools &amp; Agents</div>
+    <p style="font-size:12px;margin-bottom:6px">All tools are MCP tools. No LangChain <code>@tool</code> / <code>ToolNode</code>. <code>backend/graph/tools.py</code> is now an MCP registry reference.</p>
+    <span class="tag">search_knowledge_base</span>
+    <span class="tag">create_incident</span>
+    <span class="tag">get_incident_status</span>
+    <span class="tag">escalate_incident</span>
+    <span class="tag">list_handoffs</span>
+  </div>
+
+</div>
+
+<hr class="sep" />
+
+
+<h2><span class="num" style="background:#ea580c">3</span> MCP Tool Call Chain</h2>
+<div class="card">
+  <p style="font-size:12px;margin-bottom:10px">Every operational tool call in the system follows this exact chain — no exceptions:</p>
+  <div class="chain">
+    <div class="chain-box" style="background:#dbeafe;border-color:#93c5fd">LangGraph Node</div>
+    <span class="chain-arrow">→</span>
+    <div class="chain-box" style="background:#ede9fe;border-color:#c4b5fd">_call_mcp_tool()</div>
+    <span class="chain-arrow">→</span>
+    <div class="chain-box" style="background:#ede9fe;border-color:#c4b5fd">MCPClient.call_tool_sync()</div>
+    <span class="chain-arrow">→</span>
+    <div class="chain-box" style="background:#fff7ed;border-color:#fdba74">POST /mcp/tools/call</div>
+    <span class="chain-arrow">→</span>
+    <div class="chain-box" style="background:#fff7ed;border-color:#fdba74">MCP Tool Handler</div>
+    <span class="chain-arrow">→</span>
+    <div class="chain-box" style="background:#dcfce7;border-color:#86efac">RAG / SQLite</div>
+  </div>
+  <div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <div>
+      <div class="label" style="margin-bottom:4px">Nodes that call MCP</div>
+      <ul style="font-size:12px">
+        <li><code>rag_node</code> → <code>search_knowledge_base</code></li>
+        <li><code>diagnostics_node</code> → <code>search_knowledge_base</code> (round 1 only)</li>
+      </ul>
+    </div>
+    <div>
+      <div class="label" style="margin-bottom:4px">Error handling</div>
+      <ul style="font-size:12px">
+        <li>MCP server unavailable → <code>{"error": "..."}</code> dict</li>
+        <li>Node checks <code>mcp_result.get("error")</code> and degrades gracefully</li>
+        <li>Structured log: <code>[MCP] Calling tool: ...</code></li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<hr class="sep" />
+
+
+<h2><span class="num" style="background:#7c5cd8">4</span> LangGraph Workflow — All Nodes &amp; Edges</h2>
+<div class="row2">
+  <div class="card" style="flex:2">
+<pre>START
+  │
+  ▼
+[rag] ─────────────────── MCP: search_knowledge_base → ChromaDB
+  │
+  ▼
+[l1_resolution] ────────── CrewAI L1 Crew → LLM
+  │
+  ▼ route_after_l1_verification
+  ├─ YES ──► [generate_final_response]
+  ├─ NO  ──► [diagnostics]
+  └─ None ─► END  (await user input)
+
+[diagnostics] ─────────── LLM question + MCP RAG refresh (round 1)
+  │ (always)
+  ▼
+[routing_decision] ─────── LLM → L2 | MORE_DIAGNOSTICS | HUMAN_HANDOFF
+  │ route_after_routing_decision
+  ├─ L2             ──► [l2_resolution]
+  ├─ MORE_DIAG      ──► [diagnostics]
+  └─ HUMAN_HANDOFF  ──► [human_handoff]
+
+[l2_resolution] ────────── CrewAI L2 Crew → LLM
+  │ route_after_l2_verification
+  ├─ YES  ──► [generate_final_response]
+  ├─ NO   ──► [l3_resolution]
+  └─ None ──► END
+
+[l3_resolution] ────────── CrewAI L3 Crew → LLM
+  │ route_after_l3_verification
+  ├─ YES  ──► [generate_final_response]
+  ├─ NO   ──► [human_handoff]
+  └─ None ──► END
+
+[human_handoff]          → SQLite HumanHandoff record
+[generate_final_response]→ compose RESOLVED message
+  │
+  ▼
+[persist_incident] ─────── write full IncidentState → SQLite
+  │
+  ▼
+END</pre>
+  </div>
+  <div class="card" style="flex:1">
+    <div class="label">State: IncidentState</div>
+    <p style="font-size:12px;margin-bottom:8px">29-field TypedDict flowing through every node.</p>
+    <ul style="font-size:12px">
+      <li><code>query</code>, <code>user_id</code>, <code>incident_id</code>, <code>thread_id</code></li>
+      <li><code>retrieved_documents</code>, <code>context</code></li>
+      <li><code>l1_resolution</code>, <code>user_resolved</code></li>
+      <li><code>diagnostic_questions</code>, <code>diagnostic_round</code></li>
+      <li><code>routing_decision</code>, <code>routing_confidence</code></li>
+      <li><code>l2_analysis</code>, <code>l3_analysis</code></li>
+      <li><code>human_handoff</code>, <code>final_response</code></li>
+      <li><code>awaiting_user_input</code>, <code>status</code></li>
+    </ul>
+    <div style="margin-top:10px" class="label">Checkpointing</div>
+    <p style="font-size:12px">MemorySaver (in-session). SQLite for cross-restart persistence. Restored via <code>thread_id</code>.</p>
+  </div>
+</div>
+
+<hr class="sep" />
+
+
+<h2><span class="num" style="background:#ea580c">5</span> MCP Tool Registry</h2>
+<div class="card card-full">
+  <table>
+    <thead>
+      <tr><th>Tool Name</th><th>Required Args</th><th>Returns</th><th>Backend</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>search_knowledge_base</code></td>
+        <td><code>query</code></td>
+        <td><code>{results[], context, count}</code></td>
+        <td>ChromaDB via RAG retriever</td>
+      </tr>
+      <tr>
+        <td><code>create_incident</code></td>
+        <td><code>user_id, query, incident_id, thread_id</code></td>
+        <td><code>{incident_id, status, created}</code></td>
+        <td>SQLite — Incident model</td>
+      </tr>
+      <tr>
+        <td><code>get_incident_status</code></td>
+        <td><code>incident_id</code></td>
+        <td><code>{status, resolution_level, …}</code></td>
+        <td>SQLite — repository</td>
+      </tr>
+      <tr>
+        <td><code>escalate_incident</code></td>
+        <td><code>incident_id</code>, (<code>reason</code>)</td>
+        <td><code>{escalated, reason}</code></td>
+        <td>SQLite — update_incident()</td>
+      </tr>
+      <tr>
+        <td><code>list_handoffs</code></td>
+        <td>—</td>
+        <td><code>{handoffs[], count}</code></td>
+        <td>SQLite — HumanHandoff model</td>
+      </tr>
+    </tbody>
+  </table>
+  <div style="margin-top:10px;font-size:11px;color:#57606a">
+    Served at <code>GET /mcp/tools/list</code> · Called via <code>POST /mcp/tools/call</code> · Also on standalone port 8001 · Source: <code>backend/mcp_server/tools.py</code>
+  </div>
+</div>
+
+<hr class="sep" />
+
+
+<h2><span class="num" style="background:#0f766e">6</span> A2A Agent Registry</h2>
+<div class="grid">
+  <div class="card">
+    <div class="label">l1_agent — L1 IT Support</div>
+    <p style="font-size:12px;margin-bottom:6px">First-response troubleshooting using RAG-enhanced knowledge.</p>
+    <span class="tag tag-teal">basic_troubleshooting</span>
+    <span class="tag tag-teal">rag_search</span>
+    <div style="margin-top:6px;font-size:11px;color:#57606a"><code>POST /agents/l1_agent/tasks</code></div>
+  </div>
+  <div class="card">
+    <div class="label">l2_agent — L2 Specialist</div>
+    <p style="font-size:12px;margin-bottom:6px">Specialist root-cause analysis using diagnostic Q&amp;A context.</p>
+    <span class="tag tag-teal">specialist_analysis</span>
+    <span class="tag tag-teal">diagnostic_interpretation</span>
+    <div style="margin-top:6px;font-size:11px;color:#57606a"><code>POST /agents/l2_agent/tasks</code></div>
+  </div>
+  <div class="card card-full">
+    <div class="label">l3_agent — L3 Expert / SRE</div>
+    <p style="font-size:12px;margin-bottom:6px">Deep expert analysis for complex unresolved incidents. May trigger human handoff for vendor or physical-access issues.</p>
+    <span class="tag tag-teal">expert_analysis</span>
+    <span class="tag tag-teal">human_handoff_decision</span>
+    <div style="margin-top:6px;font-size:11px;color:#57606a"><code>POST /agents/l3_agent/tasks</code> · A2A task format: <code>TaskRequest {id, agent_id, input, context, metadata}</code> → <code>TaskResponse {id, status, output, error}</code></div>
+  </div>
+</div>
+
+<hr class="sep" />
+
+
+<h2><span class="num" style="background:#57606a">7</span> Services, Ports &amp; Startup</h2>
+<div class="row2">
+  <div class="card">
+    <div class="label">Services</div>
+    <table style="margin-top:0">
+      <thead><tr><th>Service</th><th>Port</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td>FastAPI backend</td><td><code>8000</code></td><td><code>python run.py backend</code></td></tr>
+        <tr><td>MCP server (standalone)</td><td><code>8001</code></td><td><code>python run.py mcp-server</code></td></tr>
+        <tr><td>Streamlit frontend</td><td><code>8501</code></td><td><code>python run.py frontend</code></td></tr>
+      </tbody>
+    </table>
+    <p style="font-size:11px;color:#57606a;margin-top:6px">All services bind to <code>127.0.0.1</code> only — never <code>0.0.0.0</code>.</p>
+  </div>
+  <div class="card">
+    <div class="label">Key Env Variables</div>
+    <ul style="font-size:12px">
+      <li><code>OPENAI_API_KEY</code> — LLM + embeddings</li>
+      <li><code>MCP_SERVER_URL</code> — default <code>http://127.0.0.1:8001</code></li>
+      <li><code>A2A_BASE_URL</code> — default <code>http://127.0.0.1:8000</code></li>
+      <li><code>CREWAI_VERBOSE</code> — debug crew output</li>
+      <li><code>SECRET_KEY</code> — JWT signing key</li>
+      <li><code>DATABASE_URL</code> — SQLite path</li>
+      <li><code>CHROMA_PATH</code> — ChromaDB vector store</li>
+    </ul>
+  </div>
+</div>
+
+<hr class="sep" />
+
+
+<h2><span class="num" style="background:#3b82d4">8</span> Key Design Decisions</h2>
+<div class="card card-full">
+  <ul style="font-size:13px;line-height:1.9">
+    <li><strong>MCP is the single tool layer.</strong> The old LangChain <code>@tool</code> / <code>ToolNode</code> / <code>llm.bind_tools()</code> architecture has been removed. All 5 tools live exclusively in the MCP server.</li>
+    <li><strong>LangGraph orchestrates, not executes tools.</strong> Nodes never call RAG or SQLite directly — they call <code>_call_mcp_tool()</code> which routes through MCPClient.</li>
+    <li><strong>CrewAI reasons, never touches data.</strong> Crews receive pre-fetched RAG context from the <code>rag_node</code> (which used MCP). Crews produce a result dict; LangGraph writes it to state.</li>
+    <li><strong>A2A and MCP are complementary, not alternatives.</strong> A2A = agent-to-agent task delegation (L1→L2→L3). MCP = tool invocations (RAG, DB). They serve different purposes.</li>
+    <li><strong>Human-in-the-loop via LangGraph <code>END</code>.</strong> When <code>user_resolved = None</code>, the router returns <code>__end__</code>. The service layer detects <code>awaiting_user_input=True</code> and halts the stream. Resume restores state from SQLite using <code>thread_id</code>.</li>
+    <li><strong>Graceful MCP degradation.</strong> Every MCP call returns an error dict on failure — nodes check <code>mcp_result.get("error")</code> and fall back to safe defaults rather than raising.</li>
+  </ul>
+</div>
+
+<div class="footer">Made with IBM Bob</div>
+</body>
+</html>

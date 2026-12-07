@@ -35,6 +35,7 @@ class IncidentState(TypedDict):
     diagnostic_questions: List[DiagnosticQuestion]
     diagnostic_questions_text: str      # formatted for display
     diagnostic_answers: List[Dict[str, str]]
+    planned_questions: List[str]        # all questions generated up-front (one LLM call)
     asked_questions: List[str]          # IDs of already-asked questions
 
     # Routing
@@ -66,3 +67,4 @@ class IncidentState(TypedDict):
     user_input_type: str                # "verification" | "diagnostic" | "none"
     diagnostic_round: int
     max_diagnostic_rounds: int
+

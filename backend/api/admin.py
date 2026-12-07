@@ -131,6 +131,7 @@ def get_handoffs_endpoint(
             HandoffResponse(
                 id=h.id,
                 incident_id=h.incident_id,
+                incident_uuid=h.incident.incident_id if h.incident else None,
                 user_id=h.user_id,
                 username=h.user.username if h.user else None,
                 issue_summary=h.issue_summary,

@@ -3,9 +3,27 @@ Memory service: manages incident-specific conversational memory.
 Combines LangGraph MemorySaver (in-session) with DB persistence (cross-restart).
 """
 import logging
+import re
 from typing import Dict, Any, List, Optional
 
 logger = logging.getLogger(__name__)
+
+_RESOLVED_RE = re.compile(
+    r"\b(resolved|solved|fixed|sorted|works now|working now|working fine|it works|issue is gone|problem is gone)\b",
+    re.I,
+)
+_NEGATED_RE = re.compile(
+    r"\b(not|n't|never|still|nothing|unresolved|unsolved|unfixed|isn't|wasn't|doesn't|didn't)\b",
+    re.I,
+)
+
+
+def looks_resolved(text: str) -> bool:
+    """True if a short free-text message says the issue is fixed."""
+    t = (text or "").strip()
+    if not t or len(t) > 120 or "?" in t:
+        return False
+    return bool(_RESOLVED_RE.search(t)) and not _NEGATED_RE.search(t)
 
 
 def build_initial_state(
@@ -28,6 +46,7 @@ def build_initial_state(
         "diagnostic_questions": [],
         "diagnostic_questions_text": "",
         "diagnostic_answers": [],
+        "planned_questions": [],
         "asked_questions": [],
         "routing_decision": "",
         "routing_confidence": 0.0,
@@ -46,7 +65,7 @@ def build_initial_state(
         "awaiting_user_input": False,
         "user_input_type": "none",
         "diagnostic_round": 0,
-        "max_diagnostic_rounds": 3,
+        "max_diagnostic_rounds": 5,
     }
 
 
@@ -65,6 +84,7 @@ def restore_state_from_db(incident) -> Dict[str, Any]:
         "diagnostic_questions": incident.diagnostic_questions or [],
         "diagnostic_questions_text": "",
         "diagnostic_answers": incident.diagnostic_answers or [],
+        "planned_questions": [q.get("question", "") for q in (incident.diagnostic_questions or [])],
         "asked_questions": [
             q.get("question_id", "") for q in (incident.diagnostic_questions or [])
         ],
@@ -81,11 +101,16 @@ def restore_state_from_db(incident) -> Dict[str, Any]:
         "final_response": incident.final_response or "",
         "status": incident.status or "IN_PROGRESS",
         "resolution_level": incident.resolution_level or "",
-        "current_node": "persisted",
+        "current_node": (
+            "l3_resolution" if incident.l3_analysis
+            else "l2_resolution" if incident.l2_analysis
+            else "diagnostics" if incident.diagnostic_questions
+            else "l1_resolution"
+        ),
         "awaiting_user_input": False,
         "user_input_type": "none",
         "diagnostic_round": len(incident.diagnostic_questions or []),
-        "max_diagnostic_rounds": 3,
+        "max_diagnostic_rounds": 5,
     }
 
 
@@ -101,6 +126,7 @@ def apply_user_verification(state: Dict[str, Any], resolved: bool) -> Dict[str, 
     """
     updated = dict(state)
 
+    current_node = state.get("current_node", "")
     l3_analysis = state.get("l3_analysis") or {}
     l2_analysis = state.get("l2_analysis") or {}
     l3_resolved = state.get("l3_resolved")
@@ -113,12 +139,19 @@ def apply_user_verification(state: Dict[str, Any], resolved: bool) -> Dict[str, 
     elif l2_analysis and l2_resolved is None:
         updated["l2_resolved"] = resolved
         logger.debug("apply_user_verification: setting l2_resolved=%s", resolved)
+    elif current_node == "l3_resolution":
+        updated["l3_resolved"] = resolved
+        logger.debug("apply_user_verification: setting l3_resolved=%s", resolved)
+    elif current_node == "l2_resolution":
+        updated["l2_resolved"] = resolved
+        logger.debug("apply_user_verification: setting l2_resolved=%s", resolved)
     else:
         updated["user_resolved"] = resolved
         logger.debug("apply_user_verification: setting user_resolved=%s", resolved)
 
     updated["awaiting_user_input"] = False
     updated["user_input_type"] = "none"
+    updated["current_node"] = "verification_resolved"
     answer_text = "Yes, resolved." if resolved else "No, not resolved."
     updated["conversation_history"] = updated.get("conversation_history", []) + [
         {"role": "user", "content": answer_text}

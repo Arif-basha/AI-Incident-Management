@@ -2,8 +2,10 @@
 Root-level runner and setup script.
 
 Usage:
-    python run.py backend          - Start FastAPI backend
-    python run.py frontend         - Start Streamlit frontend
+    python run.py backend          - Start FastAPI backend (port 8000)
+    python run.py mcp-server       - Start MCP server standalone (port 8001)
+    python run.py frontend         - Start Next.js frontend in dev mode (port 3000)
+    python run.py frontend-prod    - Build and start Next.js frontend in production mode (port 3000)
     python run.py setup-admin      - Interactively set admin password
     python run.py init-db          - Initialize database only
     python run.py init-rag         - Build/rebuild ChromaDB from knowledge base
@@ -38,15 +40,45 @@ def run_backend():
     )
 
 
-def run_frontend():
-    print("Starting Streamlit frontend on http://127.0.0.1:8501")
+def run_mcp_server():
+    """Start the MCP server as a standalone FastAPI app on port 8001."""
+    print("Starting MCP server on http://127.0.0.1:8001")
+    print("  GET  /tools/list  — list available tools")
+    print("  POST /tools/call  — call a tool by name")
     subprocess.run(
-        [sys.executable, "-m", "streamlit", "run",
-         str(PROJECT_ROOT / "frontend" / "app.py"),
-         "--server.address", "127.0.0.1",
-         "--server.port", "8501"],
+        [sys.executable, "-m", "uvicorn", "backend.mcp_server.app:mcp_app",
+         "--reload", "--host", "127.0.0.1", "--port", "8001"],
         cwd=str(PROJECT_ROOT),
     )
+
+
+def _npm(*args: str) -> int:
+    """Run npm inside web/ (resolves npm.cmd on Windows)."""
+    import shutil
+    web_dir = PROJECT_ROOT / "web"
+    npm = shutil.which("npm")
+    if not npm:
+        print("npm was not found. Install Node.js 20.9+ from https://nodejs.org and retry.")
+        return 1
+    if not (web_dir / "node_modules").exists() and args[:1] != ("install",):
+        print("Installing frontend dependencies...")
+        code = subprocess.run([npm, "install"], cwd=str(web_dir)).returncode
+        if code != 0:
+            return code
+    return subprocess.run([npm, *args], cwd=str(web_dir)).returncode
+
+
+def run_frontend():
+    print("Starting Next.js frontend on http://127.0.0.1:3000")
+    sys.exit(_npm("run", "dev"))
+
+
+def run_frontend_prod():
+    print("Building and starting Next.js frontend on http://127.0.0.1:3000")
+    code = _npm("run", "build")
+    if code != 0:
+        sys.exit(code)
+    sys.exit(_npm("run", "start"))
 
 
 def setup_admin():
@@ -118,7 +150,9 @@ def run_tests():
 
 COMMANDS = {
     "backend": run_backend,
+    "mcp-server": run_mcp_server,
     "frontend": run_frontend,
+    "frontend-prod": run_frontend_prod,
     "setup-admin": setup_admin,
     "init-db": init_db,
     "init-rag": init_rag,

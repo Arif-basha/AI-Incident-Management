@@ -71,6 +71,7 @@ def render_admin_sidebar() -> None:
             ("🧪 Model Evaluation", "evaluation"),
             ("👥 Users", "users"),
             ("⚙️ System", "system"),
+            ("🧩 Frameworks", "frameworks"),
         ]
         for label, page in pages:
             if st.button(label, use_container_width=True):

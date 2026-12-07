@@ -34,6 +34,9 @@ async def lifespan(app: FastAPI):
     logger.info("Starting AI Incident Management backend...")
     init_db()
     _ensure_admin_exists()
+    import threading
+    from backend.llm import warm_up
+    threading.Thread(target=warm_up, daemon=True).start()  # load embeddings/LLM off the request path
     logger.info("Backend ready.")
     yield
     logger.info("Backend shutting down.")
@@ -84,7 +87,10 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8501", "http://127.0.0.1:8501"],
+    allow_origins=[
+        "http://localhost:3000", "http://127.0.0.1:3000",
+        "http://localhost:8501", "http://127.0.0.1:8501",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -92,11 +98,15 @@ app.add_middleware(
 
 # ── Include routers ─────────────────────────────────────────
 from backend.api import auth, incidents, admin, evaluation  # noqa: E402
+from backend.a2a.router import router as a2a_router          # noqa: E402
+from backend.mcp_server.router import mcp_router             # noqa: E402
 
 app.include_router(auth.router)
 app.include_router(incidents.router)
 app.include_router(admin.router)
 app.include_router(evaluation.router)
+app.include_router(a2a_router)           # A2A agent discovery + task endpoints
+app.include_router(mcp_router)           # MCP tools — reachable at /mcp/tools/list etc.
 
 
 @app.get("/health", tags=["System"])
@@ -125,27 +135,46 @@ def system_health(db=Depends(get_db)):
     except Exception as exc:
         results["database"] = f"error: {type(exc).__name__}"
 
-    # ChromaDB check
+    # ChromaDB check -- only inspect an already-cached/on-disk store; never trigger a
+    # rebuild from inside a health endpoint (rebuilding embeds documents and can take
+    # minutes, easily exceeding any reasonable HTTP timeout).
     try:
-        from backend.rag.vectorstore import get_vectorstore
-        vs = get_vectorstore()
-        # chromadb 1.x: count() is on the collection object
-        try:
-            count = vs._collection.count()
-        except Exception:
-            count = vs.get()["ids"].__len__() if vs.get() else 0
-        results["chromadb"] = "online"
-        results["document_count"] = count
+        import backend.rag.vectorstore as _vs_module
+        from backend.rag.vectorstore import _chroma_path_has_data
+        from backend.config import get_settings as _get_settings
+
+        _settings = _get_settings()
+        if _vs_module._vectorstore is not None:
+            # Already initialised in this process -- just count docs.
+            vs = _vs_module._vectorstore
+            try:
+                count = vs._collection.count()
+            except Exception:
+                count = len(vs.get()["ids"]) if vs.get() else 0
+            results["chromadb"] = "online"
+            results["document_count"] = count
+        elif _chroma_path_has_data(_settings.absolute_chroma_path):
+            # Data exists on disk but not yet loaded -- report online without loading.
+            results["chromadb"] = "online"
+            results["document_count"] = None
+        else:
+            results["chromadb"] = "not initialised"
+            results["document_count"] = 0
     except Exception as exc:
         results["chromadb"] = f"error: {type(exc).__name__}"
 
     # LLM check
     try:
-        if settings.openai_api_key:
+        if settings.anthropic_api_key:
             results["llm"] = "configured"
             results["llm_model"] = settings.llm_model
+            results["llm_provider"] = "anthropic"
+        elif settings.openai_api_key:
+            results["llm"] = "configured"
+            results["llm_model"] = settings.llm_model
+            results["llm_provider"] = "openai"
         else:
-            results["llm"] = "not configured (set OPENAI_API_KEY)"
+            results["llm"] = "not configured (set ANTHROPIC_API_KEY)"
     except Exception:
         results["llm"] = "error"
 

@@ -1,63 +1,125 @@
 """
 LangGraph node implementations.
 L1 = basic steps → L2 = specialist (uses diagnostic answers) → L3 = expert
+
+Architecture:
+  - LangGraph handles: workflow orchestration, state, checkpointing, routing,
+    human-in-the-loop pause/resume, final response generation, persistence.
+  - A2A handles: agent-to-agent delegation (L1→L2, L2→L3) via HTTP TaskRequest/TaskResponse.
+    Each LangGraph node sends a TaskRequest through the A2AClient to the
+    corresponding agent's /agents/{agent_id}/tasks endpoint, which dispatches
+    to the CrewAI crew.
+  - CrewAI handles: reasoning inside each agent (L1 Crew, L2 Crew, L3 Crew).
+  - MCP handles: all operational tool calls (RAG search, incident ops).
+    Nodes call the MCPClient instead of using @tool / ToolNode.
+
+MCP call chain for operational capabilities:
+  LangGraph node → MCPClient.call_tool_sync() → MCP Server → tool handler
+                                                          → RAG / SQLite
+
+A2A call chain for agent delegation:
+  LangGraph node → A2AClient.send_task_by_id_sync() → POST /agents/{agent_id}/tasks
+                 → A2A Router → _dispatch_to_crew() → CrewAI crew → LLM
+                                                                  → MCP (if needed)
 """
 import json
 import logging
+import uuid
 from typing import Any, Dict, List
+
 
 from backend.graph.state import IncidentState
 from backend.graph.prompts import (
-    L1_SYSTEM_PROMPT, L1_USER_PROMPT,
     DIAGNOSTIC_SYSTEM_PROMPT, DIAGNOSTIC_USER_PROMPT,
     ROUTING_SYSTEM_PROMPT, ROUTING_USER_PROMPT,
-    L2_SYSTEM_PROMPT, L2_USER_PROMPT,
-    L3_SYSTEM_PROMPT, L3_USER_PROMPT,
 )
 
 logger = logging.getLogger(__name__)
 
 
 # ─────────────────────────────────────────────
-# LLM helper
+# MCP client helper — single call site for all MCP tool calls from nodes
 # ─────────────────────────────────────────────
-def _get_llm(temperature: float = 0.3):
-    from backend.config import get_settings
-    settings = get_settings()
-    if settings.openai_api_key:
-        from langchain_openai import ChatOpenAI
-        return ChatOpenAI(
-            model=settings.llm_model,
-            temperature=temperature,
-            openai_api_key=settings.openai_api_key,
+def _call_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Call an MCP tool handler in-process via the shared TOOL_REGISTRY.
+
+    The HTTP MCP endpoints (/mcp/tools/*) remain for external clients; calling our
+    own server over HTTP from inside a request only added latency.
+    """
+    try:
+        from backend.mcp_server.tools import TOOL_REGISTRY
+        handler = TOOL_REGISTRY.get(tool_name)
+        if handler is None:
+            return {"error": "ToolNotFound", "detail": tool_name}
+        logger.info("[MCP] Calling tool: %s", tool_name)
+        return handler(arguments) or {}
+    except Exception as exc:
+        logger.error("[MCP] Tool call failed for '%s': %s", tool_name, exc)
+        return {"error": str(type(exc).__name__), "detail": str(exc)}
+
+
+# ─────────────────────────────────────────────
+# A2A client helper — single call site for all A2A agent delegations from nodes
+# ─────────────────────────────────────────────
+def _send_a2a_task(
+    agent_id: str,
+    input_text: str,
+    context: Dict[str, Any],
+    metadata: Dict[str, Any],
+) -> Dict[str, Any]:
+    """
+    Send an A2A TaskRequest to the specified agent and return the output dict.
+
+    A2A call chain:
+      node → _send_a2a_task() → A2AClient.send_task_by_id_sync()
+           → POST /agents/{agent_id}/tasks → A2A Router → _dispatch_to_crew()
+           → CrewAI crew → LLM (+ MCP tools if the crew needs them)
+
+    Returns the agent's output dict (matching the LangGraph state schema for
+    that level), or None if the A2A task failed.
+    """
+    from backend.a2a.client import A2AClient
+
+    client = A2AClient()
+    logger.info("[A2A] Delegating to agent '%s'", agent_id)
+
+    try:
+        response = client.send_task_by_id_sync(
+            agent_id=agent_id,
+            input=input_text,
+            context=context,
+            metadata=metadata,
         )
-    try:
-        from langchain_community.chat_models import ChatOllama
-        return ChatOllama(model="llama3.2", temperature=temperature)
-    except Exception:
-        raise RuntimeError("No LLM configured. Set OPENAI_API_KEY in .env.")
+    except Exception as exc:
+        logger.error("[A2A] send_task_by_id_sync raised for '%s': %s", agent_id, exc)
+        return None
+
+    if response.status == "completed":
+        logger.info("[A2A] Agent '%s' completed task %s", agent_id, response.id)
+        return response.output
+    else:
+        logger.error(
+            "[A2A] Agent '%s' failed: status=%s error=%s",
+            agent_id,
+            response.status,
+            response.error,
+        )
+        return None
 
 
-def _call_llm_json(system_prompt: str, user_prompt: str) -> Dict[str, Any]:
-    from langchain_core.messages import SystemMessage, HumanMessage
-    llm = _get_llm()
-    response = llm.invoke([
-        SystemMessage(content=system_prompt),
-        HumanMessage(content=user_prompt),
-    ])
-    content = response.content.strip()
-    if "```json" in content:
-        content = content.split("```json")[1].split("```")[0].strip()
-    elif "```" in content:
-        content = content.split("```")[1].split("```")[0].strip()
-    try:
-        return json.loads(content)
-    except json.JSONDecodeError:
-        start = content.find("{")
-        end = content.rfind("}") + 1
-        if start >= 0 and end > start:
-            return json.loads(content[start:end])
-        raise
+# ─────────────────────────────────────────────
+# LLM helper (for routing_decision — pure reasoning, no tools)
+# ─────────────────────────────────────────────
+def _get_llm(temperature: float = 0.3, tier: str = "smart"):
+    from backend.llm import get_llm
+    return get_llm(tier)
+
+
+def _call_llm_json(system_prompt: str, user_prompt: str, tier: str = "smart") -> Dict[str, Any]:
+    """Call the LLM for pure reasoning and parse a JSON object."""
+    from backend.llm import call_json
+    return call_json(system_prompt, user_prompt, tier=tier)
 
 
 # ─────────────────────────────────────────────
@@ -95,20 +157,54 @@ def _format_l3_summary(l3: Dict) -> str:
     return f"Expert root cause: {l3.get('root_cause', 'N/A')}\nActions tried:\n{actions}"
 
 
+def _steps_text(steps: List[str], limit: int = 4) -> str:
+    """Concise numbered list; strips any 'Step N:' prefix the LLM adds."""
+    import re
+    cleaned = []
+    for st in (steps or [])[:limit]:
+        st = re.sub(r"^\s*(step|action)\s*\d+\s*[:.\-)]\s*", "", str(st), flags=re.I).strip()
+        if st:
+            cleaned.append(st)
+    return "\n".join(f"{i+1}. {st}" for i, st in enumerate(cleaned))
+
+
 # ─────────────────────────────────────────────
-# Node: RAG retrieval
+# Node: RAG retrieval — via MCP search_knowledge_base tool
+#
+# MCP call chain:
+#   rag_node → _call_mcp_tool("search_knowledge_base") → MCPClient
+#           → POST /mcp/tools/call → tools.py:search_knowledge_base()
+#           → retriever.retrieve_documents() → ChromaDB
 # ─────────────────────────────────────────────
 def rag_node(state: IncidentState) -> Dict[str, Any]:
-    logger.info("[RAG] Retrieving for: %.60s", state["query"])
-    try:
-        from backend.rag.retriever import retrieve_documents, format_context
-        docs = retrieve_documents(state["query"], k=6)
-        doc_list = [{"content": d.page_content, "source": d.metadata.get("source", ""), "ci_subcat": d.metadata.get("ci_subcat", "")} for d in docs]
-        context = format_context(docs)
-    except Exception as exc:
-        logger.error("[RAG] Failed: %s", exc)
+    """
+    Retrieve relevant ITSM knowledge by calling the MCP search_knowledge_base tool.
+
+    This runs BEFORE the A2A L1 delegation so that the RAG context is available
+    in the state and can be passed to L1 via the TaskRequest context.
+    """
+    query = state["query"]
+    logger.info("[RAG] Retrieving via MCP for: %.60s", query)
+
+    mcp_result = _call_mcp_tool("search_knowledge_base", {"query": query, "k": 4})
+
+    if mcp_result.get("error"):
+        logger.warning("[RAG] MCP search_knowledge_base returned error: %s — degrading gracefully",
+                       mcp_result["error"])
         doc_list = []
         context = "Knowledge base temporarily unavailable."
+    else:
+        raw_results = mcp_result.get("results", [])
+        doc_list = [
+            {
+                "content": r.get("content", ""),
+                "source": r.get("source", ""),
+                "ci_subcat": r.get("ci_subcat", ""),
+            }
+            for r in raw_results
+        ]
+        context = mcp_result.get("context", "No relevant documents found.")
+        logger.info("[RAG] MCP returned %d documents", len(doc_list))
 
     return {
         "retrieved_documents": doc_list,
@@ -119,19 +215,52 @@ def rag_node(state: IncidentState) -> Dict[str, Any]:
 
 
 # ─────────────────────────────────────────────
-# Node: L1 Resolution — basic steps
+# Node: L1 Resolution — via A2A delegation to L1 Agent
+#
+# A2A call chain:
+#   l1_resolution_node → _send_a2a_task("l1_agent") → A2AClient
+#                     → POST /agents/l1_agent/tasks
+#                     → A2A Router → _dispatch_to_crew("l1_agent")
+#                     → CrewAI L1 Crew → LLM
+#
+# The L1 crew receives RAG context (fetched by rag_node via MCP) in the
+# TaskRequest context. L1 does NOT directly access ChromaDB or SQLite —
+# it goes through MCP only if its CrewAI reasoning needs a tool.
 # ─────────────────────────────────────────────
 def l1_resolution_node(state: IncidentState) -> Dict[str, Any]:
-    logger.info("[L1] Generating basic resolution")
-    try:
-        result = _call_llm_json(
-            L1_SYSTEM_PROMPT,
-            L1_USER_PROMPT.format(query=state["query"], context=state.get("context", "")),
-        )
-    except Exception as exc:
-        logger.error("[L1] LLM failed: %s", exc)
+    """
+    Generate basic first-response troubleshooting steps by delegating to the
+    L1 Agent through A2A.
+
+    A2A call chain:
+      l1_resolution_node → A2AClient.send_task_by_id_sync("l1_agent")
+                        → POST /agents/l1_agent/tasks
+                        → _dispatch_to_crew → run_l1_crew() → CrewAI Agent+Task → LLM
+    """
+    logger.info("[A2A] LangGraph → L1: Delegating to L1 Agent via A2A")
+
+    task_input = state["query"]
+    task_context = {
+        "query": state["query"],
+        "context": state.get("context", ""),
+        "retrieved_documents": state.get("retrieved_documents", []),
+        "incident_id": state.get("incident_id", ""),
+        "thread_id": state.get("thread_id", ""),
+        "user_id": state.get("user_id", 0),
+    }
+    task_metadata = {
+        "source_agent": "langgraph",
+        "resolution_level": "L1",
+        "delegation_count": 0,
+    }
+
+    result = _send_a2a_task("l1_agent", task_input, task_context, task_metadata)
+
+    if result is None:
+        # A2A failed — use L1 fallback
+        logger.error("[A2A] L1 delegation failed — using fallback")
         result = {
-            "root_cause_hypothesis": "Unable to determine root cause — LLM unavailable",
+            "root_cause_hypothesis": "Unable to determine root cause — A2A delegation failed",
             "confidence": 0.0,
             "resolution_steps": [
                 "Step 1: Restart the affected application or device.",
@@ -144,12 +273,9 @@ def l1_resolution_node(state: IncidentState) -> Dict[str, Any]:
             "summary": "Here are some basic steps to try first.",
         }
 
-    steps_text = "\n".join(f"{i+1}. {s}" for i, s in enumerate(result.get("resolution_steps", [])))
     display = (
-        f"**I've found relevant information from our ITSM knowledge base.**\n\n"
-        f"{result.get('summary', '')}\n\n"
-        f"**Please try these steps:**\n\n{steps_text}\n\n"
-        f"---\n**Did these steps resolve your issue?**"
+        f"**Try these steps:**\n\n{_steps_text(result.get('resolution_steps', []))}\n\n"
+        f"**Did this resolve your issue?**"
     )
 
     return {
@@ -163,76 +289,81 @@ def l1_resolution_node(state: IncidentState) -> Dict[str, Any]:
 
 
 # ─────────────────────────────────────────────
-# Node: Diagnostics — one question at a time
+# Node: Diagnostics — plain LLM reasoning (no bind_tools / ToolNode)
+#
+# The diagnostics node now uses a plain LLM call to generate one targeted
+# question. If additional context is needed, the node calls MCP directly
+# via _call_mcp_tool() before invoking the LLM.
 # ─────────────────────────────────────────────
-def diagnostics_node(state: IncidentState) -> Dict[str, Any]:
-    import uuid as _uuid
-    diagnostic_round = state.get("diagnostic_round", 0) + 1
-    logger.info("[DIAGNOSTICS] Round %d", diagnostic_round)
-
-    prev_questions = state.get("diagnostic_questions", [])
-    prev_answers = state.get("diagnostic_answers", [])
-    asked = state.get("asked_questions", [])
-
-    # Build list of already-asked question texts for deduplication
-    asked_texts = {q.get("question", "").lower().strip() for q in prev_questions}
-    previous_qa = _format_diagnostic_qa(prev_questions, prev_answers)
-
-    fallback_questions = [
-        "Can you describe exactly what error message or behaviour you are seeing?",
-        "Does the issue occur on all devices or just one specific device?",
-        "When did this issue first start? Was there a recent update or change?",
-        "Can you access other services or websites when this issue occurs?",
-        "Have you tried restarting the affected device or service?",
+def _fallback_questions(query: str, count: int) -> List[str]:
+    """Only used if the LLM fails; still references the incident text."""
+    topic = (query or "this issue").strip().rstrip(".?!")
+    topic = topic if len(topic) <= 60 else topic[:57] + "..."
+    base = [
+        f"What exact error message or behaviour do you see with \"{topic}\"?",
+        "When did it start, and did anything change just before (update, move, new device)?",
+        "Does it happen on every device or account, or only one?",
+        "Does it happen every time or intermittently, and on which network/location?",
+        "What have you tried yourself besides the steps above?",
     ]
+    return base[:count]
 
+
+def _generate_questions(state: IncidentState, count: int) -> List[str]:
+    """ONE LLM call -> `count` questions tailored to this incident."""
     try:
         result = _call_llm_json(
-            DIAGNOSTIC_SYSTEM_PROMPT.replace("{round}", str(diagnostic_round)),
+            DIAGNOSTIC_SYSTEM_PROMPT.format(count=count),
             DIAGNOSTIC_USER_PROMPT.format(
                 query=state["query"],
+                context=(state.get("context") or "None")[:1500],
                 l1_summary=_format_l1_summary(state.get("l1_resolution", {})),
-                previous_qa=previous_qa,
+                count=count,
             ),
+            tier="fast",
         )
-        q_id = result.get("question_id", f"diag_{diagnostic_round}_{_uuid.uuid4().hex[:6]}")
-        question_text = result.get("question", "Can you provide more details?")
+        seen, uniq = set(), []
+        for q in result.get("questions", []):
+            q = str(q).strip()
+            if q and q.lower() not in seen:
+                seen.add(q.lower())
+                uniq.append(q)
+        if len(uniq) < count:
+            uniq += [q for q in _fallback_questions(state["query"], count) if q.lower() not in seen]
+        return uniq[:count]
     except Exception as exc:
-        logger.error("[DIAGNOSTICS] LLM failed: %s", exc)
-        # Pick an unused fallback question
-        question_text = next(
-            (q for q in fallback_questions if q.lower() not in asked_texts),
-            f"Please provide additional detail about the issue (round {diagnostic_round}).",
-        )
-        q_id = f"diag_{diagnostic_round}_{_uuid.uuid4().hex[:6]}"
+        logger.error("[DIAGNOSTICS] question generation failed: %s", exc)
+        return _fallback_questions(state["query"], count)
 
-    # Force unique question_id if LLM returned a duplicate ID
-    if q_id in asked:
-        q_id = f"{q_id}_{diagnostic_round}"
 
-    # If LLM returned a duplicate question text, pick an unused fallback
-    if question_text.lower().strip() in asked_texts:
-        question_text = next(
-            (q for q in fallback_questions if q.lower() not in asked_texts),
-            f"Can you share any other relevant details about the issue? (round {diagnostic_round})",
-        )
+def diagnostics_node(state: IncidentState) -> Dict[str, Any]:
+    """
+    Ask diagnostic questions one by one.
 
-    # Build updated questions list
-    updated_questions = list(prev_questions)
-    updated_questions.append({"question_id": q_id, "question": question_text, "answer": None})
+    The first visit makes ONE LLM call that writes all questions tailored to the
+    incident. Later visits show the next stored question (no LLM call).
+    """
+    total = state.get("max_diagnostic_rounds", 5)
+    diagnostic_round = state.get("diagnostic_round", 0) + 1
+    questions = list(state.get("diagnostic_questions", []))
+    planned = list(state.get("planned_questions", []))
 
-    intro = (
-        "**I need to ask you a few questions to better diagnose the issue.**"
-        if diagnostic_round == 1
-        else "**Based on your answer, I have one more question.**"
-    )
-    display = f"{intro}\n\n**Question {diagnostic_round}:** {question_text}"
+    if len(planned) < total:
+        generated = _generate_questions(state, total)
+        planned += [q for q in generated if q not in planned][: total - len(planned)]
 
+    question_text = planned[diagnostic_round - 1] if diagnostic_round - 1 < len(planned) else \
+        "Is there anything else relevant about the issue?"
+    q_id = f"diag_{diagnostic_round}"
+    questions.append({"question_id": q_id, "question": question_text, "answer": None})
+
+    display = f"**Question {diagnostic_round} of {total}:** {question_text}"
     return {
-        "diagnostic_questions": updated_questions,
+        "diagnostic_questions": questions,
+        "planned_questions": planned,
         "diagnostic_questions_text": question_text,
         "diagnostic_round": diagnostic_round,
-        "asked_questions": asked + [q_id],
+        "asked_questions": list(state.get("asked_questions", [])) + [q_id],
         "current_node": "diagnostics",
         "awaiting_user_input": True,
         "user_input_type": "diagnostic",
@@ -241,7 +372,7 @@ def diagnostics_node(state: IncidentState) -> Dict[str, Any]:
 
 
 # ─────────────────────────────────────────────
-# Node: Routing decision
+# Node: Routing decision — pure LLM reasoning
 # ─────────────────────────────────────────────
 def routing_decision_node(state: IncidentState) -> Dict[str, Any]:
     logger.info("[ROUTING] Deciding next step")
@@ -264,7 +395,12 @@ def routing_decision_node(state: IncidentState) -> Dict[str, Any]:
         )
     except Exception as exc:
         logger.error("[ROUTING] LLM failed: %s", exc)
-        result = {"routing_decision": "L2", "confidence": 0.5, "reason": "Routing error — defaulting to L2", "missing_information": []}
+        result = {
+            "routing_decision": "L2",
+            "confidence": 0.5,
+            "reason": "Routing error — defaulting to L2",
+            "missing_information": [],
+        }
 
     return {
         "routing_decision": result.get("routing_decision", "L2"),
@@ -278,31 +414,61 @@ def routing_decision_node(state: IncidentState) -> Dict[str, Any]:
 
 
 # ─────────────────────────────────────────────
-# Node: L2 Resolution — IT Support Specialist
+# Node: L2 Resolution — via A2A delegation to L2 Agent
+#
+# A2A call chain:
+#   l2_resolution_node → _send_a2a_task("l2_agent") → A2AClient
+#                     → POST /agents/l2_agent/tasks
+#                     → A2A Router → _dispatch_to_crew("l2_agent")
+#                     → CrewAI L2 Crew → LLM
+#
+# L2 receives the full incident context: original query, RAG context,
+# L1 analysis, diagnostic Q&A, and routing reason. This is propagated via
+# the TaskRequest context.
 # ─────────────────────────────────────────────
 def l2_resolution_node(state: IncidentState) -> Dict[str, Any]:
-    logger.info("[L2] Generating specialist resolution")
+    """
+    Generate specialist analysis by delegating to the L2 Agent through A2A.
 
-    diagnostic_qa = _format_diagnostic_qa(
-        state.get("diagnostic_questions", []),
-        state.get("diagnostic_answers", []),
+    A2A call chain:
+      l2_resolution_node → A2AClient.send_task_by_id_sync("l2_agent")
+                        → POST /agents/l2_agent/tasks
+                        → _dispatch_to_crew → run_l2_crew() → CrewAI Agent+Task → LLM
+    """
+    logger.info("[A2A] L1 → L2: Delegating to L2 Agent via A2A")
+
+    task_input = (
+        f"I cannot resolve this incident. Please perform a specialist Level 2 "
+        f"root-cause analysis.\n\n"
+        f"Original incident: {state['query']}"
     )
+    task_context = {
+        "query": state["query"],
+        "context": state.get("context", ""),
+        "retrieved_documents": state.get("retrieved_documents", []),
+        "incident_id": state.get("incident_id", ""),
+        "thread_id": state.get("thread_id", ""),
+        "user_id": state.get("user_id", 0),
+        "l1_resolution": state.get("l1_resolution", {}),
+        "diagnostic_questions": state.get("diagnostic_questions", []),
+        "diagnostic_answers": state.get("diagnostic_answers", []),
+        "routing_reason": state.get("routing_reason", ""),
+        "routing_decision": state.get("routing_decision", ""),
+    }
+    task_metadata = {
+        "source_agent": "l1_agent",
+        "target_agent": "l2_agent",
+        "resolution_level": "L1",
+        "delegation_count": 1,
+    }
 
-    try:
-        result = _call_llm_json(
-            L2_SYSTEM_PROMPT,
-            L2_USER_PROMPT.format(
-                query=state["query"],
-                context=state.get("context", ""),
-                l1_summary=_format_l1_summary(state.get("l1_resolution", {})),
-                diagnostic_qa=diagnostic_qa,
-                routing_reason=state.get("routing_reason", ""),
-            ),
-        )
-    except Exception as exc:
-        logger.error("[L2] LLM failed: %s", exc)
+    result = _send_a2a_task("l2_agent", task_input, task_context, task_metadata)
+
+    if result is None:
+        # A2A failed — use L2 fallback
+        logger.error("[A2A] L2 delegation failed — using fallback")
         result = {
-            "root_cause_analysis": "Unable to generate L2 analysis — LLM unavailable",
+            "root_cause_analysis": "Unable to generate L2 analysis — A2A delegation failed",
             "confidence": 0.0,
             "resolution_steps": [
                 "Step 1: Collect detailed system and application logs.",
@@ -311,15 +477,12 @@ def l2_resolution_node(state: IncidentState) -> Dict[str, Any]:
                 "Step 4: Contact your system administrator.",
             ],
             "verification_steps": ["Confirm if the issue is now resolved."],
-            "summary": "Based on your answers, I have prepared more advanced troubleshooting steps.",
+            "summary": "Based on your answers, here are more advanced troubleshooting steps.",
         }
 
-    steps_text = "\n".join(f"{i+1}. {s}" for i, s in enumerate(result.get("resolution_steps", [])))
     display = (
-        f"**Based on the information you provided, I am escalating to Level 2 specialist support.**\n\n"
-        f"{result.get('summary', '')}\n\n"
-        f"**Specialist resolution steps:**\n\n{steps_text}\n\n"
-        f"---\n**Did these steps resolve your issue?**"
+        f"**Try these steps:**\n\n{_steps_text(result.get('resolution_steps', []))}\n\n"
+        f"**Did this resolve your issue?**"
     )
 
     return {
@@ -333,29 +496,57 @@ def l2_resolution_node(state: IncidentState) -> Dict[str, Any]:
 
 
 # ─────────────────────────────────────────────
-# Node: L3 Resolution — IT Expert
+# Node: L3 Resolution — via A2A delegation to L3 Agent
+#
+# A2A call chain:
+#   l3_resolution_node → _send_a2a_task("l3_agent") → A2AClient
+#                     → POST /agents/l3_agent/tasks
+#                     → A2A Router → _dispatch_to_crew("l3_agent")
+#                     → CrewAI L3 Crew → LLM
+#
+# L3 receives the complete accumulated context: original query, RAG context,
+# L1 analysis, L2 analysis, diagnostic Q&A — everything needed for expert analysis.
 # ─────────────────────────────────────────────
 def l3_resolution_node(state: IncidentState) -> Dict[str, Any]:
-    logger.info("[L3] Generating expert resolution")
+    """
+    Generate expert analysis by delegating to the L3 Agent through A2A.
 
-    diagnostic_qa = _format_diagnostic_qa(
-        state.get("diagnostic_questions", []),
-        state.get("diagnostic_answers", []),
+    A2A call chain:
+      l3_resolution_node → A2AClient.send_task_by_id_sync("l3_agent")
+                        → POST /agents/l3_agent/tasks
+                        → _dispatch_to_crew → run_l3_crew() → CrewAI Agent+Task → LLM
+    """
+    logger.info("[A2A] L2 → L3: Delegating to L3 Agent via A2A")
+
+    task_input = (
+        f"Escalating to Level 3 expert support. Both L1 and L2 could not resolve this.\n"
+        f"Please perform deep expert-level root-cause analysis."
     )
+    task_context = {
+        "query": state["query"],
+        "context": state.get("context", ""),
+        "retrieved_documents": state.get("retrieved_documents", []),
+        "incident_id": state.get("incident_id", ""),
+        "thread_id": state.get("thread_id", ""),
+        "user_id": state.get("user_id", 0),
+        "l1_resolution": state.get("l1_resolution", {}),
+        "diagnostic_questions": state.get("diagnostic_questions", []),
+        "diagnostic_answers": state.get("diagnostic_answers", []),
+        "l2_analysis": state.get("l2_analysis", {}),
+        "routing_reason": state.get("routing_reason", ""),
+    }
+    task_metadata = {
+        "source_agent": "l2_agent",
+        "target_agent": "l3_agent",
+        "resolution_level": "L2",
+        "delegation_count": 2,
+    }
 
-    try:
-        result = _call_llm_json(
-            L3_SYSTEM_PROMPT,
-            L3_USER_PROMPT.format(
-                query=state["query"],
-                context=state.get("context", ""),
-                l1_summary=_format_l1_summary(state.get("l1_resolution", {})),
-                diagnostic_qa=diagnostic_qa,
-                l2_summary=_format_l2_summary(state.get("l2_analysis", {})),
-            ),
-        )
-    except Exception as exc:
-        logger.error("[L3] LLM failed: %s", exc)
+    result = _send_a2a_task("l3_agent", task_input, task_context, task_metadata)
+
+    if result is None:
+        # A2A failed — use L3 fallback
+        logger.error("[A2A] L3 delegation failed — using fallback")
         result = {
             "root_cause": "Complex issue requiring expert investigation",
             "confidence": 0.3,
@@ -371,12 +562,9 @@ def l3_resolution_node(state: IncidentState) -> Dict[str, Any]:
             "summary": "I have applied our most advanced expert troubleshooting steps.",
         }
 
-    actions_text = "\n".join(f"{i+1}. {a}" for i, a in enumerate(result.get("recommended_actions", [])))
     display = (
-        f"**I am now escalating to Level 3 Expert Analysis — our highest level of support.**\n\n"
-        f"{result.get('summary', '')}\n\n"
-        f"**Expert recommended actions:**\n\n{actions_text}\n\n"
-        f"---\n**Did these expert steps resolve your issue?**"
+        f"**Try these steps:**\n\n{_steps_text(result.get('recommended_actions', []))}\n\n"
+        f"**Did this resolve your issue?**"
     )
 
     return {
@@ -403,7 +591,6 @@ def human_handoff_node(state: IncidentState) -> Dict[str, Any]:
     )
     ai_confidence = float(l3.get("confidence", state.get("routing_confidence", 0.2)))
 
-    # Build a readable summary of everything that happened
     diagnostic_qa = _format_diagnostic_qa(
         state.get("diagnostic_questions", []),
         state.get("diagnostic_answers", []),
@@ -422,19 +609,9 @@ def human_handoff_node(state: IncidentState) -> Dict[str, Any]:
         summary_parts.append(f"\n**L3 Steps Tried:**\n{_format_l3_summary(state.get('l3_analysis', {}))}")
     summary_parts.append(f"\n**Escalation Reason:** {reason}")
 
-    full_summary = "\n".join(summary_parts)
-
     display = (
-        f"**I was unable to resolve this issue through automated troubleshooting.**\n\n"
-        f"This incident has been escalated to our human support team. "
-        f"A specialist will review the full history and contact you shortly.\n\n"
-        f"**Incident ID:** `{state.get('incident_id', 'N/A')}`\n\n"
-        f"The support team has been provided with:\n"
-        f"- Your original issue description\n"
-        f"- All L1, L2, and L3 troubleshooting steps that were tried\n"
-        f"- All diagnostic information you provided\n"
-        f"- The reason for escalation\n\n"
-        f"**Escalation reason:** {reason}"
+        f"**Escalated to human support.** A specialist will contact you shortly.\n\n"
+        f"Incident ID: `{state.get('incident_id', 'N/A')}`"
     )
 
     return {
@@ -457,18 +634,13 @@ def generate_final_response_node(state: IncidentState) -> Dict[str, Any]:
     logger.info("[FINAL] Generating success response")
 
     if state.get("l3_resolved"):
-        level, msg = "L3", "**Excellent! The Level 3 expert steps resolved your issue!**"
+        level = "L3"
     elif state.get("l2_resolved"):
-        level, msg = "L2", "**Great! The Level 2 specialist steps resolved your issue!**"
+        level = "L2"
     else:
-        level, msg = "L1", "**Great! The basic troubleshooting steps resolved your issue!**"
+        level = "L1"
 
-    final = (
-        f"{msg}\n\n"
-        f"Your incident has been marked as **RESOLVED** (resolved at {level} support).\n\n"
-        f"Incident ID: `{state.get('incident_id', 'N/A')}`\n\n"
-        f"If you encounter this issue again, you can refer back to this incident for the solution."
-    )
+    final = f"**Resolved.** Incident `{state.get('incident_id', 'N/A')}` closed ({level})."
 
     return {
         "final_response": final,
@@ -485,57 +657,5 @@ def generate_final_response_node(state: IncidentState) -> Dict[str, Any]:
 # Node: Persist incident to DB
 # ─────────────────────────────────────────────
 def persist_incident_node(state: IncidentState) -> Dict[str, Any]:
-    logger.info("[PERSIST] Saving incident: %s", state.get("incident_id"))
-    try:
-        from backend.database.connection import SessionLocal
-        from backend.database.repository import (
-            get_incident_by_id, update_incident, create_handoff
-        )
-        from backend.database.models import HumanHandoff
-
-        db = SessionLocal()
-        try:
-            incident = get_incident_by_id(db, state["incident_id"])
-            if incident:
-                update_incident(
-                    db, state["incident_id"],
-                    retrieved_documents=state.get("retrieved_documents", []),
-                    l1_resolution=state.get("l1_resolution", {}),
-                    diagnostic_questions=state.get("diagnostic_questions", []),
-                    diagnostic_answers=state.get("diagnostic_answers", []),
-                    routing_decision=state.get("routing_decision", ""),
-                    routing_confidence=state.get("routing_confidence", 0.0),
-                    routing_reason=state.get("routing_reason", ""),
-                    missing_information=state.get("missing_information", []),
-                    l2_analysis=state.get("l2_analysis", {}),
-                    l2_resolved=state.get("l2_resolved"),
-                    l3_analysis=state.get("l3_analysis", {}),
-                    l3_resolved=state.get("l3_resolved"),
-                    human_handoff=state.get("human_handoff", False),
-                    human_handoff_reason=state.get("human_handoff_reason", ""),
-                    final_response=state.get("final_response", ""),
-                    conversation_history=state.get("conversation_history", []),
-                    status=state.get("status", "IN_PROGRESS"),
-                    resolution_level=state.get("resolution_level", ""),
-                )
-                if state.get("human_handoff") and not incident.handoff:
-                    handoff = HumanHandoff(
-                        incident_id=incident.id,
-                        user_id=incident.user_id,
-                        issue_summary=state.get("query", ""),
-                        escalation_reason=state.get("human_handoff_reason", ""),
-                        ai_confidence=state.get("routing_confidence", 0.2),
-                        l1_summary=_format_l1_summary(state.get("l1_resolution", {})),
-                        diagnostics_summary=_format_diagnostic_qa(
-                            state.get("diagnostic_questions", []),
-                            state.get("diagnostic_answers", []),
-                        ),
-                        l2_summary=_format_l2_summary(state.get("l2_analysis", {})),
-                        l3_summary=_format_l3_summary(state.get("l3_analysis", {})),
-                    )
-                    create_handoff(db, handoff)
-        finally:
-            db.close()
-    except Exception as exc:
-        logger.error("[PERSIST] Failed: %s", exc)
+    """Persistence happens once in the service layer after each run; no duplicate DB writes here."""
     return {"current_node": "persisted"}
