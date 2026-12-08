@@ -1,0 +1,388 @@
+
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Incident Management — System Documentation</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #1f2328;
+    background-color: #ffffff;
+    padding: 24px 16px;
+  }
+  .wrapper {
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  header {
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 16px;
+    margin-bottom: 24px;
+  }
+  h1 {
+    font-size: 24px;
+    font-weight: 700;
+    color: #1f2328;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: #57606a;
+  }
+  h2 {
+    font-size: 17px;
+    font-weight: 600;
+    color: #1f2328;
+    margin: 24px 0 10px 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #f0f1f3;
+  }
+  h3 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #1f2328;
+    margin: 16px 0 6px 0;
+  }
+  p {
+    margin-bottom: 12px;
+    color: #24292f;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 12px 0 18px 0;
+  }
+  .grid-4 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 12px 0 18px 0;
+  }
+  .card {
+    background: #f7f8fa;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    padding: 12px 14px;
+  }
+  .card-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: #57606a;
+    margin-bottom: 4px;
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1f2328;
+    margin-bottom: 6px;
+  }
+  .card p {
+    font-size: 13px;
+    color: #57606a;
+    margin-bottom: 0;
+  }
+  .card ul {
+    margin-left: 16px;
+    font-size: 12.5px;
+    color: #57606a;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0 18px 0;
+    font-size: 13px;
+  }
+  th {
+    background: #f7f8fa;
+    color: #1f2328;
+    font-weight: 600;
+    text-align: left;
+    padding: 8px 10px;
+    border: 1px solid #e5e7eb;
+  }
+  td {
+    padding: 8px 10px;
+    border: 1px solid #e5e7eb;
+    color: #24292f;
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    background: #f1f2f4;
+    padding: 2px 4px;
+    border-radius: 3px;
+    border: 1px solid #e1e4e8;
+  }
+  pre {
+    background: #f7f8fa;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    padding: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    color: #1f2328;
+    overflow-x: auto;
+    margin: 12px 0 18px 0;
+    line-height: 1.45;
+  }
+  .step-list {
+    list-style: none;
+    margin: 12px 0 18px 0;
+  }
+  .step-item {
+    display: flex;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid #f0f1f3;
+  }
+  .step-item:last-child {
+    border-bottom: none;
+  }
+  .step-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    background: #3b82d4;
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 11px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .step-title {
+    font-weight: 600;
+    color: #1f2328;
+    font-size: 13.5px;
+    margin-bottom: 2px;
+  }
+  .step-desc {
+    font-size: 13px;
+    color: #57606a;
+    margin-bottom: 0;
+  }
+  footer {
+    margin-top: 32px;
+    padding-top: 14px;
+    border-top: 1px solid #e5e7eb;
+    text-align: center;
+    font-size: 12px;
+    color: #57606a;
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <header>
+    <h1>AI Incident Management</h1>
+    <p class="subtitle">Complete Technical Architecture &amp; System Documentation</p>
+  </header>
+
+  <h2>1. Executive Summary &amp; Core Purpose</h2>
+  <p><strong>AI Incident Management</strong> is an enterprise IT Service Management (ITSM) automation platform that resolves IT tickets across support tiers (Level 1 → Level 2 → Level 3 → Human Handoff). It eliminates helpdesk triage bottlenecks while preserving full diagnostic history across escalations.</p>
+
+  <h2>2. 4-Layer Separation of Concerns</h2>
+  <div class="grid-4">
+    <div class="card">
+      <div class="card-label">Orchestration</div>
+      <div class="card-title">LangGraph</div>
+      <p>Controls workflow state machine, checkpointers, and human-in-the-loop pause/resume cycles.</p>
+    </div>
+    <div class="card">
+      <div class="card-label">Delegation</div>
+      <div class="card-title">A2A Protocol</div>
+      <p>Standardizes AgentCard discovery and task delegation envelopes without cyclic loops.</p>
+    </div>
+    <div class="card">
+      <div class="card-label">Reasoning</div>
+      <div class="card-title">CrewAI + Claude</div>
+      <p>Role-based L1/L2/L3 personas producing structured JSON root-cause and resolution steps.</p>
+    </div>
+    <div class="card">
+      <div class="card-label">Tools &amp; Data</div>
+      <div class="card-title">MCP (Tools)</div>
+      <p>Canonical Model Context Protocol tools for RAG ChromaDB searches and SQLite updates.</p>
+    </div>
+  </div>
+
+  <h2>3. System Architecture</h2>
+  <pre>
+Next.js 16 Web UI (port 3000)
+    │
+    ▼ (Server Proxy / httpOnly Session Cookie)
+FastAPI Backend (port 8000)
+    │
+    ▼
+IncidentService &amp; LangGraph Workflow
+    │
+    ├── RAG Node ──────────────────────► MCPClient ──► ChromaDB (46k+ ITSM records)
+    │
+    ├── L1 Node ──► A2A TaskRequest ──► CrewAI L1 Crew ──► Basic resolution steps
+    │
+    ├── Diagnostics Node ─────────────► One-by-one diagnostic Q&amp;A collection
+    │
+    ├── Routing Node ─────────────────► Evaluates accumulated context → L2
+    │
+    ├── L2 Node ──► A2A TaskRequest ──► CrewAI L2 Crew ──► Specialist root-cause fix
+    │
+    ├── L3 Node ──► A2A TaskRequest ──► CrewAI L3 Crew ──► Expert infrastructure fix
+    │
+    ├── Human Handoff ────────────────► Packages full transcript → SQLite handoffs
+    │
+    └── Persist Incident ─────────────► SQLite incident state snapshot
+  </pre>
+
+  <h2>4. Technology Stack</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Component</th>
+        <th>Technology</th>
+        <th>Architectural Role</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Backend API</strong></td>
+        <td>FastAPI (Python 3.12)</td>
+        <td>REST gateway, JWT auth, routing for /auth, /incidents, /admin, /mcp, /agents.</td>
+      </tr>
+      <tr>
+        <td><strong>Frontend</strong></td>
+        <td>Next.js 16 + Tailwind v4</td>
+        <td>Interactive chat workflow, verification controls, and admin dashboards.</td>
+      </tr>
+      <tr>
+        <td><strong>Orchestrator</strong></td>
+        <td>LangGraph</td>
+        <td>Stateful graph execution with MemorySaver checkpointer.</td>
+      </tr>
+      <tr>
+        <td><strong>Agent Protocol</strong></td>
+        <td>A2A (HTTP REST)</td>
+        <td>AgentCard registry and task dispatch (max delegation depth: 2).</td>
+      </tr>
+      <tr>
+        <td><strong>Reasoning</strong></td>
+        <td>CrewAI</td>
+        <td>Multi-agent reasoning crews for L1, L2, and L3 resolution tiers.</td>
+      </tr>
+      <tr>
+        <td><strong>Tool Layer</strong></td>
+        <td>Model Context Protocol (MCP)</td>
+        <td>5 canonical tools: search_knowledge_base, create_incident, get_status, escalate, list_handoffs.</td>
+      </tr>
+      <tr>
+        <td><strong>Vector DB</strong></td>
+        <td>ChromaDB + all-MiniLM-L6-v2</td>
+        <td>Semantic retrieval over 46,000+ historical ITSM incident records.</td>
+      </tr>
+      <tr>
+        <td><strong>Relational DB</strong></td>
+        <td>SQLite (SQLAlchemy)</td>
+        <td>Stores users, full incident state snapshots, and human handoff records.</td>
+      </tr>
+      <tr>
+        <td><strong>Core LLM</strong></td>
+        <td>Anthropic Claude Sonnet 4.5</td>
+        <td>Technical deduction, diagnostic formulation, and structured JSON output.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>5. Resolution Lifecycle</h2>
+  <ul class="step-list">
+    <li class="step-item">
+      <span class="step-badge">1</span>
+      <div>
+        <div class="step-title">Intake &amp; RAG Knowledge Search</div>
+        <p class="step-desc">User submits an issue. RAG node calls MCP search_knowledge_base to retrieve similar historical ITSM incidents from ChromaDB.</p>
+      </div>
+    </li>
+    <li class="step-item">
+      <span class="step-badge">2</span>
+      <div>
+        <div class="step-title">L1 First-Response Resolution</div>
+        <p class="step-desc">L1 Crew generates numbered basic troubleshooting steps. Graph pauses (awaiting_user_input=True) for user verification.</p>
+      </div>
+    </li>
+    <li class="step-item">
+      <span class="step-badge">3</span>
+      <div>
+        <div class="step-title">Targeted Diagnostic Gathering</div>
+        <p class="step-desc">If user reports issue is not resolved, Diagnostics agent collects targeted diagnostic answers one-by-one before routing to L2.</p>
+      </div>
+    </li>
+    <li class="step-item">
+      <span class="step-badge">4</span>
+      <div>
+        <div class="step-title">L2 Specialist Resolution</div>
+        <p class="step-desc">L2 Agent receives the full accumulated diagnostic transcript and outputs specialist root-cause analysis and actions.</p>
+      </div>
+    </li>
+    <li class="step-item">
+      <span class="step-badge">5</span>
+      <div>
+        <div class="step-title">L3 Expert Support</div>
+        <p class="step-desc">If L2 steps fail, L3 Senior Engineer Agent investigates complex infrastructure, configuration, and dependency faults.</p>
+      </div>
+    </li>
+    <li class="step-item">
+      <span class="step-badge">6</span>
+      <div>
+        <div class="step-title">Automated Human Handoff</div>
+        <p class="step-desc">If L3 fails, the incident is flagged ESCALATED and a structured HumanHandoff record is created with all transcripts for human engineers.</p>
+      </div>
+    </li>
+  </ul>
+
+  <h2>6. A2A &amp; MCP Protocol Reference</h2>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-label">A2A Endpoints</div>
+      <div class="card-title">Agent Delegation</div>
+      <p><code>GET /agents</code> — List AgentCards</p>
+      <p><code>GET /agents/{id}</code> — Get AgentCard</p>
+      <p><code>POST /agents/{id}/tasks</code> — Submit TaskRequest</p>
+    </div>
+    <div class="card">
+      <div class="card-label">MCP Endpoints</div>
+      <div class="card-title">Tool Execution</div>
+      <p><code>GET /mcp/tools/list</code> — List tools</p>
+      <p><code>POST /mcp/tools/call</code> — Execute tool</p>
+      <p><code>GET /mcp/health</code> — MCP health status</p>
+    </div>
+  </div>
+
+  <h2>7. Quick Start &amp; Execution</h2>
+  <pre>
+# 1. Initialize Database &amp; Knowledge Base
+python run.py init-db
+python run.py setup-admin
+python run.py init-rag
+
+# 2. Run Servers (each in separate terminal)
+python run.py backend       # FastAPI (http://127.0.0.1:8000)
+python run.py mcp-server    # Standalone MCP (http://127.0.0.1:8001)
+python run.py frontend      # Next.js (http://127.0.0.1:3000)
+
+# 3. Validation
+python run.py test          # Pytest suite
+python smoke_test.py        # End-to-end integration test
+  </pre>
+
+  <footer>
+    Made with IBM Bob
+  </footer>
+
+</div>
+</body>
+</html>
